@@ -1,79 +1,107 @@
 use std::ptr::null;
 
+use crate::{i18n as tr, ipc::Snapshot, mode::Limit, wide};
 use windows_sys::Win32::{
     Foundation::{HWND, POINT},
     UI::WindowsAndMessaging::{
-        AppendMenuW, CheckMenuItem, CreatePopupMenu, DestroyMenu, GetCursorPos, HMENU, MF_CHECKED,
-        MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, PostMessageW, SetForegroundWindow,
-        TPM_NONOTIFY, TPM_RETURNCMD, TrackPopupMenu, WM_NULL,
+        AppendMenuW, CreatePopupMenu, DestroyMenu, GetCursorPos, HMENU, MF_CHECKED, MF_POPUP,
+        MF_SEPARATOR, MF_STRING, PostMessageW, SetForegroundWindow, TPM_NONOTIFY, TPM_RETURNCMD,
+        TrackPopupMenu, WM_NULL,
     },
 };
 
-use crate::{autostart, mode::Mode, wide};
-
-const MENU_AUTOSTART: u32 = 107;
-const MENU_EXIT: u32 = 108;
-
-type ModeItem = (u32, Mode, &'static str);
-const INFINITE: ModeItem = (101, Mode::Infinite, "∞ 无限模式");
-const TIMED: [ModeItem; 3] = [
-    (102, Mode::Timed30, "30 分钟"),
-    (103, Mode::Timed60, "1 小时"),
-    (104, Mode::Timed120, "2 小时"),
-];
-const POWER: [ModeItem; 2] = [
-    (105, Mode::SystemOnly, "允许熄屏"),
-    (106, Mode::BlockLidSleep, "阻止关盖睡眠"),
+const DURATIONS: [(u32, Limit); 6] = [
+    (101, Limit::Unlimited),
+    (102, Limit::Countdown(900)),
+    (103, Limit::Countdown(1800)),
+    (104, Limit::Countdown(3600)),
+    (105, Limit::Countdown(7200)),
+    (106, Limit::Countdown(14400)),
 ];
 
 pub(crate) enum Command {
-    Select(Mode),
-    ToggleAutostart,
+    Panel,
+    Start(Limit),
+    Profile(u32),
+    Display,
+    Lid,
+    Extend,
+    Autostart,
     Exit,
 }
 
 pub(crate) fn command(id: u32) -> Option<Command> {
     match id {
-        MENU_AUTOSTART => Some(Command::ToggleAutostart),
-        MENU_EXIT => Some(Command::Exit),
-        _ => std::iter::once(INFINITE)
-            .chain(TIMED)
-            .chain(POWER)
-            .find(|(item_id, _, _)| *item_id == id)
-            .map(|(_, mode, _)| Command::Select(mode)),
+        1 => Some(Command::Panel),
+        2 => Some(Command::Display),
+        3 => Some(Command::Lid),
+        4 => Some(Command::Extend),
+        5 => Some(Command::Autostart),
+        6 => Some(Command::Exit),
+        1001..=60999 => Some(Command::Profile(id - 1000)),
+        _ => DURATIONS
+            .iter()
+            .find(|item| item.0 == id)
+            .map(|item| Command::Start(item.1)),
     }
 }
 
-pub(crate) fn show(hwnd: HWND, current: Option<Mode>) -> Option<Command> {
+fn item(menu: HMENU, id: u32, label: &str, checked: bool) {
+    let flags = MF_STRING | if checked { MF_CHECKED } else { 0 };
+    unsafe {
+        AppendMenuW(menu, flags, id as usize, wide(label).as_ptr());
+    }
+}
+
+pub(crate) fn show(hwnd: HWND, state: Snapshot) -> Option<Command> {
+    let session = &state.settings.manual;
     unsafe {
         let menu = CreatePopupMenu();
         if menu.is_null() {
             return None;
         }
-        let timed = CreatePopupMenu();
-        if timed.is_null() {
-            DestroyMenu(menu);
-            return None;
-        }
-        append_mode(menu, INFINITE, current);
-        for item in TIMED {
-            append_mode(timed, item, current);
-        }
-        AppendMenuW(
-            menu,
-            MF_STRING | MF_POPUP,
-            timed as usize,
-            wide("▶ 定时模式").as_ptr(),
-        );
-        AppendMenuW(menu, MF_SEPARATOR, 0, null());
-        for item in POWER {
-            append_mode(menu, item, current);
+        item(menu, 1, tr::open(), false);
+        for profile in state.settings.profiles.iter().filter(|item| item.pinned) {
+            let name = state.settings.profile_title(profile).replace('&', "&&");
+            let label = if session.active || session.remaining.is_some() {
+                format!("{} · {name}", tr::replace())
+            } else {
+                name
+            };
+            item(menu, 1000 + profile.id, &label, false);
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
-        append_checked(menu, MENU_AUTOSTART, "开机自启动", autostart::enabled());
+        let times = CreatePopupMenu();
+        if !times.is_null() {
+            for (id, limit) in DURATIONS {
+                let label = match limit {
+                    Limit::Countdown(seconds) => tr::quick_label(seconds / 60),
+                    _ => limit.label(),
+                };
+                item(
+                    times,
+                    id,
+                    &label,
+                    session.active && session.plan.limit == limit,
+                );
+            }
+            let title = if session.active || session.remaining.is_some() {
+                tr::replace()
+            } else {
+                tr::start_manual()
+            };
+            if AppendMenuW(menu, MF_POPUP, times as usize, wide(title).as_ptr()) == 0 {
+                DestroyMenu(times);
+            }
+        }
+        if session.active && session.remaining.is_some() {
+            item(menu, 4, tr::extend(), false);
+        }
+        item(menu, 2, tr::screen(), session.plan.display);
+        item(menu, 3, tr::lid(), session.plan.lid);
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
-        AppendMenuW(menu, MF_STRING, MENU_EXIT as usize, wide("退出").as_ptr());
-
+        item(menu, 5, tr::autostart(), state.autostart);
+        item(menu, 6, tr::quit(), false);
         let mut point = POINT::default();
         GetCursorPos(&mut point);
         SetForegroundWindow(hwnd);
@@ -89,16 +117,5 @@ pub(crate) fn show(hwnd: HWND, current: Option<Mode>) -> Option<Command> {
         PostMessageW(hwnd, WM_NULL, 0, 0);
         DestroyMenu(menu);
         command(id as u32)
-    }
-}
-
-fn append_mode(menu: HMENU, (id, mode, text): ModeItem, current: Option<Mode>) {
-    append_checked(menu, id, text, current == Some(mode));
-}
-
-fn append_checked(menu: HMENU, id: u32, text: &str, checked: bool) {
-    unsafe {
-        AppendMenuW(menu, MF_STRING, id as usize, wide(text).as_ptr());
-        CheckMenuItem(menu, id, if checked { MF_CHECKED } else { MF_UNCHECKED });
     }
 }
