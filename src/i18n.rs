@@ -110,7 +110,7 @@ catalog! {
     last_minute => "将在 1 分钟内结束", "Ends in less than a minute";
     end_awake => "结束唤醒", "End session";
     start_awake => "开启保持唤醒", "Keep awake";
-    end_scene => "结束并恢复常用设置", "End and restore my settings";
+    end_scene => "退出当前场景", "Exit current scene";
     pause => "暂停", "Pause";
     resume => "继续", "Resume";
     change_running => "应用后将从现在开始重新计时。", "Applying restarts the timer from now.";
@@ -138,6 +138,7 @@ catalog! {
     manage_profiles => "管理场景", "Manage scenes";
     default_plan => "常用设置", "My settings";
     custom_scene => "自定义", "Custom";
+    no_scene => "无场景", "No scene";
     scene_help => "点击名称编辑，点击播放按钮启动。场景会临时应用时长、屏幕和合盖设置，结束后恢复常用设置。", "Select a name to edit or press play to start. Scenes apply duration, display and lid settings until the session ends.";
     temporary_scene => "本次调整不会改动场景或常用设置。", "Changes apply only to this session.";
     save_defaults => "调整将保存为常用设置，开关保持关闭。", "Saves your usual settings without turning on Keep awake.";

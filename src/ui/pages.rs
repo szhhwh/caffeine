@@ -112,6 +112,11 @@ impl Panel {
         } else {
             tr::display_off()
         };
+        let scene = self
+            .state
+            .settings
+            .current_profile()
+            .map(|profile| self.state.settings.profile_title(profile));
         let mut body = column()
             .gap_0()
             .child(hero)
@@ -120,14 +125,23 @@ impl Panel {
                 colors,
                 Popup::Duration,
                 manual.current_limit().label(),
+                false,
                 row_height,
                 cx,
             ))
-            .child(self.preference_row(colors, Popup::Display, display.into(), row_height, cx))
+            .child(self.preference_row(
+                colors,
+                Popup::Display,
+                display.into(),
+                false,
+                row_height,
+                cx,
+            ))
             .child(self.preference_row(
                 colors,
                 Popup::Scenes,
-                self.state.settings.scene_title(),
+                scene.clone().unwrap_or_else(|| tr::no_scene().into()),
+                scene.is_none(),
                 row_height,
                 cx,
             ));
@@ -174,6 +188,7 @@ impl Panel {
         colors: Palette,
         popup: Popup,
         value: String,
+        value_muted: bool,
         height: Pixels,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -198,6 +213,7 @@ impl Panel {
                 .min_w_0()
                 .truncate()
                 .font_weight(FontWeight::SEMIBOLD)
+                .when(value_muted, |value| value.text_color(colors.muted))
                 .child(value),
             self.popup == Some(popup),
         );

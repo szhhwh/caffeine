@@ -595,6 +595,8 @@ impl MenuLayer {
             );
             let pointed = self.cursor == Some(index);
             let detail = item.detail.clone();
+            let nested = matches!(popup, Popup::Display)
+                && matches!(action, Action::Go(Page::Power));
             let label = match &detail {
                 Some(detail) => format!("{} · {detail}", item.label),
                 None => item.label.clone(),
@@ -693,6 +695,7 @@ impl MenuLayer {
                     .when(!profiles || closing, |entry| {
                         entry.child(div().min_w_0().flex_1().truncate().child(text))
                     })
+                    .when(nested, |entry| entry.child(Icon::Next.view(colors.muted)))
                     .when(selected, |entry| {
                         entry.child(Icon::Selected.view(colors.accent))
                     })
