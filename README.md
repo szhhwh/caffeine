@@ -33,6 +33,15 @@ mise exec -- cargo run
 
 图标已随源码提供。修改杯形或配色后，在 Windows 上运行 `pwsh -File assets/draw-icons.ps1` 重新生成两套多尺寸 ICO。
 
+### 源码结构
+
+- `src/main.rs` 负责单实例检查、隐藏窗口和 Windows 消息循环。
+- `src/app.rs` 协调用户操作、系统定时器、电源请求和托盘刷新。
+- `src/mode.rs` 定义唤醒模式和倒计时规则，可独立测试。
+- `src/tray.rs` 管理托盘图标和提示文字，`src/menu.rs` 管理右键菜单及命令映射。
+- `src/config.rs` 读写上次使用的模式和剩余时间，`src/autostart.rs` 管理开机自启动。
+- `src/power.rs` 管理唤醒请求，以及合盖电源设置的备份与恢复。
+
 ## 构建
 
 ```powershell
