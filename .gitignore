@@ -1,12 +1,7 @@
+target/
+build/
 __pycache__/
 *.py[cod]
-*.egg-info/
-dist/
-build/
-*.spec
-.venv/
 installer_output/
 *.exe
-*.ico
-.ruff_cache/
-.pytest_cache/
+.vscode/

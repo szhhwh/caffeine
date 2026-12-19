@@ -1,2 +1,2 @@
 [tools]
-uv = "latest"
+rust = "1.100.1"

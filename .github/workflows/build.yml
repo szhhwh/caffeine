@@ -15,25 +15,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6.0.2
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v8.1.0
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
-          version: "latest"
+          targets: x86_64-pc-windows-msvc
 
-      - name: Set up Python
-        run: uv python install 3.13
-
-      - name: Install dependencies
-        run: uv sync --extra build
-
-      - name: Lint
-        run: uv run ruff check .
-
-      - name: Run tests
-        run: uv run pytest
-
-      - name: Build with PyInstaller
-        run: uv run python build.py
+      - name: Build with Cargo
+        run: cargo build --release --locked
 
       - name: Extract version
         id: version
@@ -43,16 +31,12 @@ jobs:
           echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
           echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_ENV
 
-      - name: Inject version into installer.iss
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        run: uv run python scripts/inject_version.py
-
       - name: Compile installer
         if: startsWith(github.ref, 'refs/tags/v')
         uses: Minionguyjpro/Inno-Setup-Action@v1.2.8
         with:
           path: installer.iss
+          options: /DMyAppVersion=${{ env.VERSION }}
 
       - name: Collect release artifacts
         if: startsWith(github.ref, 'refs/tags/v')
@@ -60,13 +44,13 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
           Copy-Item "installer_output/Caffeine_Setup_${env:VERSION}_x64.exe" artifacts/
-          Compress-Archive -Path dist\Caffeine.exe -DestinationPath "artifacts/Caffeine_Portable_${env:VERSION}_x64.zip"
+          Compress-Archive -Path target\release\Caffeine.exe -DestinationPath "artifacts/Caffeine_Portable_${env:VERSION}_x64.zip"
 
       - name: Upload exe artifact
         uses: actions/upload-artifact@v7
         with:
           name: Caffeine-windows
-          path: dist/Caffeine.exe
+          path: target/release/Caffeine.exe
 
       - name: Upload release artifacts
         if: startsWith(github.ref, 'refs/tags/v')
@@ -98,7 +82,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            dist/Caffeine.exe
+            target/release/Caffeine.exe
             release/Caffeine_Setup_${{ needs.build.outputs.version }}_x64.exe
             release/Caffeine_Portable_${{ needs.build.outputs.version }}_x64.zip
           generate_release_notes: true
