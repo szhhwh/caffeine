@@ -1,6 +1,6 @@
 #define MyAppName "Caffeine"
 #ifndef MyAppVersion
-  #define MyAppVersion "3.0.0"
+  #define MyAppVersion GetStringFileInfo("target\release\Caffeine.exe", "ProductVersion")
 #endif
 #define MyAppPublisher "Caffeine"
 #define MyAppExeName "Caffeine.exe"

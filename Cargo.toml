@@ -1,6 +1,6 @@
 [package]
 name = "caffeine"
-version = "3.0.0"
+version = "3.1.0"
 edition = "2024"
 description = "Native Windows system tray app to keep your screen awake"
 build = "build.rs"
