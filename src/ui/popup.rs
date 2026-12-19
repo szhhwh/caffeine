@@ -595,8 +595,8 @@ impl MenuLayer {
             );
             let pointed = self.cursor == Some(index);
             let detail = item.detail.clone();
-            let nested = matches!(popup, Popup::Display)
-                && matches!(action, Action::Go(Page::Power));
+            let nested =
+                matches!(popup, Popup::Display) && matches!(action, Action::Go(Page::Power));
             let label = match &detail {
                 Some(detail) => format!("{} · {detail}", item.label),
                 None => item.label.clone(),

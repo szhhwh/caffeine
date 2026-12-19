@@ -9,7 +9,7 @@ use crate::{
     automation::{Rule, Task},
     config::{Profile, Settings},
     i18n::{self as tr, Language},
-    mode::{Plan, Session},
+    mode::{Limit, Plan, Session},
     policy::{Protection, Supply},
     process::Process,
     ui::theme::Appearance,
@@ -112,7 +112,9 @@ pub(crate) enum Request {
 
 impl Request {
     pub fn toggle(session: &Session) -> Self {
-        if !session.active && session.in_progress() {
+        if session.plan.limit == Limit::Unlimited && session.in_progress() {
+            Self::Stop(session.generation, session.active)
+        } else if !session.active && session.in_progress() {
             Self::Resume(session.generation)
         } else {
             Self::SetActive(!session.active, session.generation)
@@ -362,6 +364,18 @@ mod tests {
                 .iter()
                 .all(|request| !request.matches_manual(&manual))
         );
+    }
+
+    #[test]
+    fn toggling_unlimited_ends_the_session_instead_of_pausing_it() {
+        let mut manual = Session::default();
+        manual.start(Plan::default()).unwrap();
+        assert_eq!(
+            Request::toggle(&manual),
+            Request::Stop(manual.generation, true)
+        );
+        manual.pause();
+        assert!(!manual.in_progress());
     }
 
     #[test]

@@ -27,6 +27,8 @@ impl Panel {
         let maximized = window.is_maximized();
         let active = window.is_window_active();
         let home = self.page == Page::Home;
+        let control_size = px(52.);
+        let corner_radii = gpui_component::window_corner_radii(window, cx);
         let mut bar = row()
             .h(px(52.))
             .flex_shrink_0()
@@ -111,13 +113,16 @@ impl Panel {
                     }
                     .into()
                 })
-                .h_full()
-                .w(px(39.))
+                .size(control_size)
+                .flex_shrink_0()
                 .justify_center()
                 .role(gpui::Role::Button)
                 .aria_label(label)
                 .window_control_area(area)
                 .tab_index(0)
+                .when(area == WindowControlArea::Close, |button| {
+                    button.rounded_tr(corner_radii.top_right)
+                })
                 .on_click(move |event, window, _| {
                     if matches!(event, gpui::ClickEvent::Keyboard(_)) {
                         match area {

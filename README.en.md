@@ -10,14 +10,14 @@ Use the Start menu or desktop shortcut after installation. The portable executab
 
 | Action | Result |
 | --- | --- |
-| Use the **Keep awake** switch or left-click the tray icon | Start, pause or resume |
+| Use the **Keep awake** switch or left-click the tray icon | Start or end unlimited sessions, or pause and resume timed sessions |
 | Change the duration or display setting from Home or the tray | Adjust just that option. The switch stays off when idle |
 | Choose a scene from **Scenes** or a pinned shortcut | Apply its settings and start immediately. Confirm first if a session is running or paused |
 | Open **···** in the title bar | Link an app, Automation, Power & lid, Preferences, Quit Caffeine |
 | Middle-click the tray icon | Add 15 minutes to the current timer only |
-| Right-click the tray icon | Check time left, pause, resume, end the session, change settings or open the control center |
+| Right-click the tray icon | Check time left, pause, resume or end a session, change settings or open the control center |
 | Close the window | Release the UI process and keep background sessions running |
-| Choose **Quit** in the tray menu | Pause Keep awake, end other sessions and restore power settings |
+| Choose **Quit** in the tray menu | Preserve timed progress, end unlimited and other sessions, then restore power settings |
 
 The home screen shows the estimated end time below the switch. Select a status message to review other sessions, power restrictions or lid settings. Press `Esc` to close a menu or go back one level. Use the arrow keys, `Tab` or `Shift+Tab` to move through menu items and `Enter` to select.
 
@@ -27,9 +27,9 @@ Under **Preferences**, choose System, 简体中文 or English and select a light
 
 **My settings** remembers the duration, display and lid behavior you use with the home switch or a left-click on the tray icon. Home and the tray offer the same durations. Choose **Custom** to enter minutes or a local 24-hour end time. A time that has passed refers to tomorrow.
 
-**Pause** preserves the remaining time on a countdown. A fixed end time still expires while paused. Confirming a new duration restarts a running timer or resets a paused timer without resuming it. **Add 15 min** extends this session only. Choose **End session** in the tray menu or under **Duration** to clear the session.
+**Pause** applies to countdowns and fixed end times. A countdown preserves its remaining time, while a fixed end time still expires when paused. Confirming a new duration restarts a running timer or resets a paused timer without resuming it. **Add 15 min** extends this session only. Turning off an unlimited session ends it immediately. Choose **End session** in the tray menu or under **Duration** to clear a timed session.
 
-**Scenes** temporarily apply a duration, display and lid behavior together. For example, if you start **Overnight download** and then choose 30 minutes, the display can still sleep and the scene reads **Custom**. These changes leave the saved scene and your usual settings intact. Pausing or quitting preserves progress. Ending the session or letting it expire restores your original settings, even after several scene changes.
+**Scenes** temporarily apply a duration, display and lid behavior together. For example, if you start **Overnight download** and then choose 30 minutes, the display can still sleep and the scene reads **Custom**. These changes leave the saved scene and your usual settings intact. Pausing a timed session or quitting preserves its progress. An unlimited session ends when you turn it off or quit. Ending the session or letting it expire restores your original settings, even after several scene changes.
 
 Open **Scenes** on Home or in the tray menu and choose **Manage scenes** at the bottom. Select a name to edit or press play to start. Pin favorites to the tray menu. Reordering takes effect when you save. Editing a saved scene leaves a running session unchanged. Update any rules that use a scene before deleting it.
 
@@ -44,7 +44,7 @@ Linked apps and automation run independently of the home switch. The display sta
 
 ## Power and recovery
 
-Low battery protection defaults to 20%. Enter 0 to disable it. Closed-lid sessions require external power by default. The control center asks before a change to protection settings interrupts any sessions. Resume from Home after reconnecting power. Rules are evaluated again as conditions change. Recreate any app links that ended.
+Low battery protection defaults to 20%. Enter 0 to disable it. Closed-lid sessions require external power by default. The control center asks before a change to protection settings interrupts any sessions. Resume timed sessions from Home after reconnecting power. Restart unlimited sessions manually. Rules are evaluated again as conditions change. Recreate any app links that ended.
 
 **Allow ventilation and end closed-lid sessions before putting the laptop in a bag.** Caffeine backs up the active power plan’s lid settings before changing them. The last closed-lid session restores them on exit. After an unexpected shutdown, Caffeine retries recovery at startup. Manual recovery is available under **Power & lid**. Hardware and system policies may override wake requests.
 

@@ -635,6 +635,7 @@ mod tests {
         battery.percent = Some(20);
         assert!(engine.protect(&mut settings, battery).is_some());
         assert!(!settings.manual.active);
+        assert!(!settings.manual.in_progress());
         assert!(engine.tasks.is_empty());
     }
 

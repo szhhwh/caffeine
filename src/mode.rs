@@ -195,7 +195,7 @@ impl Session {
     pub fn reset_prompt(&self, limit: Limit) -> String {
         if self.active {
             tr::reset_running(limit.label())
-        } else if self.in_progress() {
+        } else if self.in_progress() && self.plan.limit != Limit::Unlimited {
             tr::reset_paused(limit.label())
         } else {
             tr::reset_idle(limit.label())
@@ -209,8 +209,10 @@ impl Session {
                 format!("{} · {}", tr::paused(), self.current_limit().label())
             }
             (false, Some(left)) => tr::paused_left(clock(left)),
-            (true, None) => tr::until_paused().into(),
-            (false, None) if self.in_progress() => tr::paused().into(),
+            (true, None) => tr::unlimited_active().into(),
+            (false, None) if self.in_progress() && self.plan.limit != Limit::Unlimited => {
+                tr::paused().into()
+            }
             (false, None) => tr::off().into(),
         }
     }
@@ -305,6 +307,10 @@ impl Session {
     }
 
     pub fn pause(&mut self) {
+        if self.plan.limit == Limit::Unlimited {
+            self.stop();
+            return;
+        }
         self.tick();
         if let Some(last) = self.last_tick
             && self.deadline.is_none()
@@ -313,6 +319,12 @@ impl Session {
         }
         self.active = false;
         self.last_tick = None;
+    }
+
+    pub fn normalize(&mut self) {
+        if !self.active && self.plan.limit == Limit::Unlimited && self.in_progress() {
+            self.stop();
+        }
     }
 
     pub fn stop(&mut self) {
@@ -492,25 +504,43 @@ mod tests {
     }
 
     #[test]
-    fn a_paused_unlimited_scene_can_be_resumed_reset_and_ended() {
+    fn an_unlimited_scene_ends_when_deactivated() {
         let mut session = Session::default();
         session.set_behavior(false, false);
         let defaults = session.plan;
         session.start_scene(2, Plan::default()).unwrap();
         session.pause();
-        assert!(session.in_progress() && !session.active && session.remaining.is_none());
-        session.resume_saved(session.generation).unwrap();
-        assert!(session.active);
+        assert!(!session.in_progress());
+        assert!(!session.active);
+        assert_eq!(session.scene_id(), None);
+        assert_eq!(session.plan, defaults);
+    }
+
+    #[test]
+    fn a_legacy_paused_unlimited_session_is_normalized_as_idle() {
+        let mut session = Session::default();
+        session.start(Plan::default()).unwrap();
+        session.active = false;
+        assert!(session.in_progress());
+        session.normalize();
+        assert!(!session.in_progress());
+        assert!(!session.active);
+    }
+
+    #[test]
+    fn changing_a_paused_timer_to_unlimited_leaves_it_idle() {
+        let mut session = Session::default();
+        session
+            .change_limit(Limit::Countdown(900), 0, false)
+            .unwrap();
+        session.resume().unwrap();
         session.pause();
         session
-            .change_limit(Limit::Countdown(900), session.generation, false)
+            .change_limit(Limit::Unlimited, session.generation, false)
             .unwrap();
-        assert!(!session.active);
-        assert_eq!(session.remaining, Some(900));
-        assert_eq!(session.scene_id(), Some(2));
-        session.stop();
-        assert_eq!(session.plan, defaults);
         assert!(!session.in_progress());
+        assert!(!session.active);
+        assert_eq!(session.plan.limit, Limit::Unlimited);
     }
 
     #[test]

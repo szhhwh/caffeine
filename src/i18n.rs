@@ -119,7 +119,7 @@ catalog! {
     back => "返回", "Back";
     keep_awake => "保持唤醒", "Keep awake";
     session_changed => "任务状态已变化，请核对后重试。", "Sessions changed. Review them and try again.";
-    pause_awake => "应用后将暂停首页的保持唤醒。", "This will pause Keep awake on the home screen.";
+    pause_awake => "应用后将暂停首页的定时任务，或结束不限时任务。", "This will pause a timed home session or end an unlimited one.";
     delete_rule => "删除这条规则？它正在运行的任务也会结束。", "Delete this rule and end any session it started?";
     link_app => "跟随应用", "Link an app";
     session_list => "运行中的任务", "Sessions";
@@ -129,7 +129,7 @@ catalog! {
     power_lid => "电源与合盖", "Power & lid";
     preferences => "偏好设置", "Preferences";
     quit_app => "退出 Caffeine", "Quit Caffeine";
-    quit_help => "退出会暂停保持唤醒、结束其他任务并恢复合盖设置。只想关闭窗口，请用右上角的关闭按钮。", "Quitting pauses Keep awake, ends other sessions and restores lid settings. Close the window to keep Caffeine running.";
+    quit_help => "退出会保留定时任务进度，结束不限时任务和其他任务，并恢复合盖设置。只想关闭窗口，请用右上角的关闭按钮。", "Quitting preserves timed progress, ends unlimited and other sessions, and restores lid settings. Close the window to keep Caffeine running.";
     reduced => "减少动画", "Reduce motion";
     reduced_os => "Windows 已关闭动画效果", "Windows animations are disabled.";
     title => "Caffeine · 控制中心", "Caffeine · Control Center";
@@ -156,7 +156,7 @@ catalog! {
     startup => "登录 Windows 后在托盘启动", "Start in the tray when I sign in to Windows";
     notify => "计时结束时通知我", "Notify me when the timer ends";
     shortcuts => "托盘操作", "Tray controls";
-    tray_help => "左键开启、暂停或继续，中键续杯 15 分钟，右键查看更多操作。", "Left-click to start, pause or resume. Middle-click to add 15 minutes. Right-click for more options.";
+    tray_help => "左键开启或结束不限时任务，暂停或继续定时任务。中键续杯 15 分钟，右键查看更多操作。", "Left-click to start or end unlimited sessions, or pause and resume timed sessions. Middle-click adds 15 minutes. Right-click shows more options.";
     close_help => "关闭控制中心后，后台仍会运行。要释放全部唤醒请求，请从托盘菜单退出。", "Closing the control center keeps Caffeine running. Quit from the tray to release all wake requests.";
     open => "打开控制中心", "Open control center";
     autostart => "登录时启动", "Start at sign-in";
@@ -168,7 +168,7 @@ catalog! {
     extend => "续杯 15 分钟", "Add 15 min";
     no_limit => "不限时", "Unlimited";
     scheduled => "定时运行", "Timer running";
-    until_paused => "已开启 · 不限时", "On · No time limit";
+    unlimited_active => "已开启 · 不限时", "On · No time limit";
     custom => "自定义…", "Custom…";
     screen => "保持屏幕常亮", "Keep the display on";
     lid => "阻止合盖睡眠", "Stay awake with the lid closed";

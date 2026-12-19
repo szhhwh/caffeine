@@ -1067,6 +1067,14 @@ fn compact_panel_navigation_and_transitions(cx: &mut TestAppContext) {
                         "{selector} {control:?}"
                     );
                     assert!(close.right() <= px(width));
+                    let minimize = view.debug_bounds("window-minimize").unwrap();
+                    let maximize = view.debug_bounds("window-maximize").unwrap();
+                    assert_eq!(minimize.top(), maximize.top());
+                    assert_eq!(maximize.top(), close.top());
+                    assert_eq!(minimize.bottom(), maximize.bottom());
+                    assert_eq!(maximize.bottom(), close.bottom());
+                    assert_eq!(minimize.right(), maximize.left());
+                    assert_eq!(maximize.right(), close.left());
                     if page == Page::Home {
                         assert!(control.bottom() <= px(height));
                         assert!(view.debug_bounds("scene").unwrap().bottom() <= px(height));

@@ -58,7 +58,9 @@ fn entries(state: &Snapshot) -> Vec<Item> {
         };
         items.push(Item::Status(status));
     }
-    let toggle = if active {
+    let toggle = if session.plan.limit == Limit::Unlimited && session.in_progress() {
+        tr::end_awake().to_owned()
+    } else if active {
         tr::pause().to_owned()
     } else if session.in_progress() {
         tr::resume().to_owned()
@@ -69,7 +71,7 @@ fn entries(state: &Snapshot) -> Vec<Item> {
     if active && session.remaining.is_some() {
         items.push(Item::apply(tr::extend(), Request::Extend(generation)));
     }
-    if session.in_progress() {
+    if session.in_progress() && session.plan.limit != Limit::Unlimited {
         items.push(Item::apply(
             tr::end_awake(),
             Request::Stop(generation, active),
@@ -334,5 +336,21 @@ mod tests {
         assert!(!paused.contains(&Command::Apply(Request::Extend(1))));
         state.settings.manual.start(Plan::default()).unwrap();
         assert!(!commands(&state).contains(&Command::Apply(Request::Extend(2))));
+    }
+
+    #[test]
+    fn active_unlimited_controls_end_the_session() {
+        let mut state = Snapshot::default();
+        state.settings.manual.start(Plan::default()).unwrap();
+        let commands = commands(&state);
+        assert_eq!(
+            commands
+                .iter()
+                .filter(|command| **command == Command::Apply(Request::Stop(1, true)))
+                .count(),
+            1
+        );
+        assert!(!commands.contains(&Command::Apply(Request::SetActive(false, 1))));
+        assert!(!commands.contains(&Command::Apply(Request::Extend(1))));
     }
 }

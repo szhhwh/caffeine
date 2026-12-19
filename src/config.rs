@@ -319,6 +319,7 @@ impl Config {
                     }
                 }
                 settings.manual.active = false;
+                settings.manual.normalize();
                 if let Some(id) = settings.manual.scene_id()
                     && settings.profile(id).is_err()
                 {
@@ -498,6 +499,7 @@ mod tests {
         config.save(&settings).unwrap();
         let saved = config.load().unwrap();
         assert!(!saved.manual.active);
+        assert!(!saved.manual.in_progress());
         assert_eq!(saved.appearance, Appearance::Dark);
         assert_eq!(saved.language, Language::English);
         fs::remove_file(config.dir.join("settings.json")).unwrap();
