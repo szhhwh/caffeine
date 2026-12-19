@@ -195,6 +195,7 @@ impl Render for Panel {
             self.rules.id,
             self.picker.selected.is_some()
         );
+        let animation_id = format!("page-transition-{}", self.navigation_generation);
         if self.scroll_route != route {
             self.content_scroll = gpui::ScrollHandle::new();
             self.scroll_route.clone_from(&route);
@@ -219,10 +220,14 @@ impl Render for Panel {
             .gap(px(12.))
             .child(self.content(colors, viewport, cx));
         let body = if home {
-            body.into_any_element()
+            if self.backwards {
+                motion::reveal(body, animation_id, (-10., 0.)).into_any_element()
+            } else {
+                body.into_any_element()
+            }
         } else {
             let offset = if self.backwards { -10. } else { 12. };
-            motion::reveal(body, route.clone(), (offset, 0.)).into_any_element()
+            motion::reveal(body, animation_id, (offset, 0.)).into_any_element()
         };
         column()
             .id("caffeine")

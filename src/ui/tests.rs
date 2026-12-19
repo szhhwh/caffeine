@@ -928,6 +928,25 @@ fn compact_panel_navigation_and_transitions(cx: &mut TestAppContext) {
         );
         view.simulate_keystrokes("escape");
         draw(view, 0);
+        for _ in 0..2 {
+            change_page(&panel, view, Page::Settings);
+            assert_eq!(
+                requests.try_recv().unwrap(),
+                Request::WatchTimers(TimerFeed::Off)
+            );
+            view.update(|window, cx| {
+                panel.update(cx, |panel, cx| panel.back(window, cx));
+            });
+            assert_eq!(
+                requests.try_recv().unwrap(),
+                Request::WatchTimers(TimerFeed::Home)
+            );
+            draw(view, 0);
+            let exiting = view.debug_bounds("home-status").unwrap().left();
+            draw(view, 200);
+            let settled = view.debug_bounds("home-status").unwrap().left();
+            assert!(exiting < settled, "{exiting:?} {settled:?}");
+        }
         snapshot.settings.reduce_motion = true;
         snapshot.settings.manual.stop();
         publish.try_send(snapshot.clone()).unwrap();

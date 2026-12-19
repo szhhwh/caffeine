@@ -206,6 +206,7 @@ struct Panel {
     content_scroll: gpui::ScrollHandle,
     scroll_route: String,
     backwards: bool,
+    navigation_generation: u64,
     original_size: Option<(Size<Pixels>, Size<Pixels>)>,
     system_reduced: bool,
     watching: TimerFeed,
@@ -351,6 +352,7 @@ impl Panel {
             content_scroll: gpui::ScrollHandle::new(),
             scroll_route: String::new(),
             backwards: false,
+            navigation_generation: 0,
             original_size: None,
             system_reduced,
             watching: TimerFeed::Home,
@@ -508,6 +510,7 @@ impl Panel {
     }
 
     fn navigate(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        self.navigation_generation += 1;
         self.fit_page(page, window, cx);
         if page == Page::Home {
             self.parents.clear();
