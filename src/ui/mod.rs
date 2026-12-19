@@ -1,4 +1,3 @@
-mod assets;
 mod automation;
 mod frame;
 mod motion;
@@ -12,6 +11,7 @@ mod widgets;
 
 use crate::{
     i18n::{self as tr, Language},
+    icons::{self, Icon},
     ipc::{Client, PanelTarget, Request, Snapshot, TimerFeed},
     mode::{Limit, Plan, parse_time, time_label},
     policy::Protection,
@@ -35,7 +35,7 @@ pub(crate) fn run(client: Client) {
     let sender = commands.clone();
     initial.settings.language.activate();
     gpui_platform::application()
-        .with_assets(assets::PanelAssets)
+        .with_assets(icons::PanelAssets)
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
             gpui_component::init(cx);
@@ -198,7 +198,7 @@ struct Panel {
     focus: FocusHandle,
     content_focus: FocusHandle,
     popup: Option<Popup>,
-    menu_motion: popup::MenuMotion,
+    menu_layers: Vec<popup::MenuLayer>,
     menu_dismissed: bool,
     cursor: Option<usize>,
     opener: Option<gpui::WeakFocusHandle>,
@@ -343,7 +343,7 @@ impl Panel {
             focus,
             content_focus: cx.focus_handle().tab_stop(false),
             popup: None,
-            menu_motion: popup::MenuMotion::default(),
+            menu_layers: Vec::new(),
             menu_dismissed: false,
             cursor: None,
             opener: None,
@@ -514,7 +514,6 @@ impl Panel {
         }
         self.backwards = page == Page::Home || page == self.page;
         self.popup = None;
-        self.menu_motion = popup::MenuMotion::default();
         self.cursor = None;
         self.opener = None;
         self.profile_id = None;

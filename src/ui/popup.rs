@@ -1,6 +1,5 @@
 use super::*;
-use gpui::{Keystroke, MouseButton, div};
-use widgets::icon;
+use gpui::{Anchor, Keystroke, MouseButton, anchored, div, point};
 
 gpui::actions!(caffeine, [NextOption, PreviousOption]);
 
@@ -62,34 +61,15 @@ impl Popup {
     }
 }
 
-#[derive(Default)]
-pub(super) struct MenuMotion {
-    visible: Option<Popup>,
-    fade: motion::Fade,
-}
-
-impl MenuMotion {
-    fn frame(&mut self, popup: Option<Popup>, window: &Window, cx: &App) -> Option<(Popup, f32)> {
-        if popup.is_some() && self.visible != popup {
-            self.fade = motion::Fade::default();
-            self.visible = popup;
-        }
-        let visible = self.visible?;
-        let opacity = self.fade.update(
-            popup.is_some(),
-            cx.background_executor().now(),
-            140,
-            100,
-            cx.reduce_motion() || (popup.is_none() && !window.is_window_active()),
-        );
-        if self.fade.running() {
-            window.request_animation_frame();
-        } else if popup.is_none() {
-            self.visible = None;
-            return None;
-        }
-        Some((visible, opacity))
-    }
+pub(super) struct MenuLayer {
+    popup: Popup,
+    motion: motion::PopupMotion,
+    scroll: gpui::ScrollHandle,
+    viewport: Size<Pixels>,
+    picker: Option<Bounds<Pixels>>,
+    cursor: Option<usize>,
+    items: Vec<Item>,
+    help: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -115,19 +95,33 @@ enum Action {
 
 struct Item {
     label: String,
-    symbol: &'static str,
+    detail: Option<String>,
+    symbol: Option<Icon>,
     action: Action,
     selected: bool,
+    divider_before: bool,
 }
 
 impl Item {
-    fn new(label: impl Into<String>, symbol: &'static str, action: Action) -> Self {
+    fn new(label: impl Into<String>, action: Action) -> Self {
         Self {
             label: label.into(),
-            symbol,
+            detail: None,
+            symbol: None,
             action,
             selected: false,
+            divider_before: false,
         }
+    }
+
+    fn with_icon(mut self, symbol: Icon) -> Self {
+        self.symbol = Some(symbol);
+        self
+    }
+
+    fn start_group(mut self) -> Self {
+        self.divider_before = true;
+        self
     }
 }
 
@@ -146,7 +140,12 @@ impl Panel {
         }
         self.cursor = None;
         self.opener = window.focused(cx).map(|handle| handle.downgrade());
-        self.menu_scroll = gpui::ScrollHandle::new();
+        self.menu_scroll = self
+            .menu_layers
+            .iter()
+            .find(|layer| layer.popup == popup)
+            .map(|layer| layer.scroll.clone())
+            .unwrap_or_default();
         self.popup = Some(popup);
         self.message = None;
         window.focus(&self.focus, cx);
@@ -175,20 +174,21 @@ impl Panel {
                 for profile in &self.state.settings.profiles {
                     let mut item = Item::new(
                         self.state.settings.profile_title(profile),
-                        "play",
                         Action::SelectProfile(profile.id),
-                    );
+                    )
+                    .with_icon(Icon::scene(profile.builtin));
                     item.selected = current == Some(profile.id);
+                    item.detail = Some(profile.plan.limit.label());
                     options.push(item);
                 }
-                options.push(Item::new(
-                    tr::manage_profiles(),
-                    "layers",
-                    Action::Go(Page::Profiles),
-                ));
                 if manual.is_scene() {
-                    options.push(Item::new(tr::end_scene(), "square", Action::Stop));
+                    options.push(Item::new(tr::end_scene(), Action::Stop).with_icon(Icon::Stop));
                 }
+                options.push(
+                    Item::new(tr::manage_profiles(), Action::Go(Page::Profiles))
+                        .with_icon(Icon::Scenes)
+                        .start_group(),
+                );
                 options
             }
             Popup::RuleProfiles => self
@@ -199,37 +199,40 @@ impl Panel {
                 .map(|profile| {
                     let mut item = Item::new(
                         self.state.settings.profile_title(profile),
-                        "",
                         Action::Pick(profile.id),
-                    );
+                    )
+                    .with_icon(Icon::scene(profile.builtin));
                     item.selected = profile.id == self.rules.profile;
                     item
                 })
                 .collect(),
             Popup::More => vec![
-                Item::new(tr::manage_profiles(), "layers", Action::Go(Page::Profiles)),
-                Item::new(tr::link_app(), "app-window", Action::Go(Page::Link)),
-                Item::new(tr::session_list(), "list-checks", Action::Go(Page::Tasks)),
-                Item::new(tr::rules(), "workflow", Action::Go(Page::Automation)),
-                Item::new(tr::power_lid(), "battery-charging", Action::Go(Page::Power)),
-                Item::new(tr::preferences(), "settings-2", Action::Go(Page::Settings)),
-                Item::new(tr::quit_app(), "log-out", Action::Open(Popup::Quit)),
+                Item::new(tr::link_app(), Action::Go(Page::Link)).with_icon(Icon::App),
+                Item::new(tr::rules(), Action::Go(Page::Automation)).with_icon(Icon::Rules),
+                Item::new(tr::power_lid(), Action::Go(Page::Power))
+                    .with_icon(Icon::Power)
+                    .start_group(),
+                Item::new(tr::preferences(), Action::Go(Page::Settings)).with_icon(Icon::Settings),
+                Item::new(tr::quit_app(), Action::Open(Popup::Quit))
+                    .with_icon(Icon::Quit)
+                    .start_group(),
             ],
             Popup::Duration => {
                 let mut options = Vec::new();
                 if manual.active && manual.remaining.is_some() {
-                    options.push(Item::new(tr::extend(), "plus", Action::Extend));
+                    options.push(Item::new(tr::extend(), Action::Extend).with_icon(Icon::Add));
                 }
                 for limit in Limit::CHOICES {
-                    let mut item = Item::new(limit.label(), "", Action::Duration(limit));
+                    let mut item = Item::new(limit.label(), Action::Duration(limit));
                     item.selected = manual.plan.limit == limit;
                     options.push(item);
                 }
-                let mut custom = Item::new(tr::custom(), "pencil", Action::Go(Page::Duration));
+                let mut custom =
+                    Item::new(tr::custom(), Action::Go(Page::Duration)).with_icon(Icon::Edit);
                 custom.selected = !Limit::CHOICES.contains(&manual.plan.limit);
                 options.push(custom);
                 if manual.in_progress() {
-                    options.push(Item::new(tr::end_awake(), "square", Action::Stop));
+                    options.push(Item::new(tr::end_awake(), Action::Stop).with_icon(Icon::Stop));
                 }
                 options
             }
@@ -242,28 +245,28 @@ impl Panel {
                         } else {
                             tr::display_off()
                         },
-                        if display { "monitor" } else { "moon" },
                         Action::Display(display),
-                    );
+                    )
+                    .with_icon(if display {
+                        Icon::Display
+                    } else {
+                        Icon::Sleep
+                    });
                     item.selected = display == manual.plan.display;
                     item
                 })
-                .chain([Item::new(
-                    tr::power_lid(),
-                    "laptop",
-                    Action::Go(Page::Power),
-                )])
+                .chain([Item::new(tr::power_lid(), Action::Go(Page::Power)).with_icon(Icon::Power)])
                 .collect(),
             Popup::Quit => vec![
-                Item::new(tr::cancel(), "arrow-left", Action::Cancel),
-                Item::new(tr::quit_app(), "log-out", Action::Quit),
+                Item::new(tr::cancel(), Action::Cancel),
+                Item::new(tr::quit_app(), Action::Quit),
             ],
             Popup::LeaveEditor(page) => vec![
-                Item::new(tr::cancel(), "arrow-left", Action::Cancel),
-                Item::new(tr::leave_editor(), "arrow-left", Action::LeaveEditor(page)),
+                Item::new(tr::cancel(), Action::Cancel),
+                Item::new(tr::leave_editor(), Action::LeaveEditor(page)),
             ],
             Popup::ReplaceProfile(id) => vec![
-                Item::new(tr::cancel(), "arrow-left", Action::Cancel),
+                Item::new(tr::cancel(), Action::Cancel),
                 Item::new(
                     if self
                         .state
@@ -275,23 +278,21 @@ impl Panel {
                     } else {
                         tr::replace()
                     },
-                    "play",
                     Action::Profile(id),
                 ),
             ],
             Popup::Reset(limit) => vec![
-                Item::new(tr::cancel(), "arrow-left", Action::Cancel),
-                Item::new(tr::apply(), "check", Action::Reset(limit)),
+                Item::new(tr::cancel(), Action::Cancel),
+                Item::new(tr::apply(), Action::Reset(limit)),
             ],
             Popup::StopAll => vec![
-                Item::new(tr::cancel(), "arrow-left", Action::Cancel),
-                Item::new(tr::confirm_stop(), "square", Action::StopAll),
+                Item::new(tr::cancel(), Action::Cancel),
+                Item::new(tr::confirm_stop(), Action::StopAll),
             ],
             Popup::DeleteProfile(id) | Popup::DeleteRule(id) => vec![
-                Item::new(tr::cancel(), "arrow-left", Action::Cancel),
+                Item::new(tr::cancel(), Action::Cancel),
                 Item::new(
                     tr::confirm_delete(),
-                    "",
                     if matches!(popup, Popup::DeleteProfile(_)) {
                         Action::DeleteProfile(id)
                     } else {
@@ -300,8 +301,8 @@ impl Panel {
                 ),
             ],
             Popup::Protection(guard) => vec![
-                Item::new(tr::cancel(), "arrow-left", Action::Cancel),
-                Item::new(tr::apply(), "check", Action::Protect(guard)),
+                Item::new(tr::cancel(), Action::Cancel),
+                Item::new(tr::apply(), Action::Protect(guard)),
             ],
         }
     }
@@ -458,16 +459,8 @@ impl Panel {
         }
     }
 
-    pub(super) fn menu_overlay(
-        &mut self,
-        colors: Palette,
-        window: &Window,
-        cx: &Context<Self>,
-    ) -> Option<Div> {
-        let (popup, opacity) = self.menu_motion.frame(self.popup, window, cx)?;
-        let closing = self.popup.is_none();
-        let items = self.items(popup);
-        let help = match popup {
+    fn menu_help(&self, popup: Popup) -> Option<String> {
+        match popup {
             Popup::Quit => Some(tr::quit_help().to_owned()),
             Popup::LeaveEditor(page) => Some(tr::discard_draft(page.title())),
             Popup::StopAll => Some(tr::stop_all_help().to_owned()),
@@ -493,9 +486,59 @@ impl Panel {
             Popup::Reset(limit) => Some(self.state.settings.manual.reset_prompt(limit)),
             Popup::ReplaceProfile(id) => self.state.settings.scene_prompt(id),
             _ => None,
-        };
-        let compact = window.viewport_size().height < px(320.);
-        let row_height = if compact && items.len() > 7 {
+        }
+    }
+
+    pub(super) fn menu_overlays(
+        &mut self,
+        colors: Palette,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Vec<Div> {
+        if let Some(popup) = self.popup {
+            let motion = self
+                .menu_layers
+                .iter()
+                .position(|layer| layer.popup == popup)
+                .map(|index| self.menu_layers.remove(index).motion)
+                .unwrap_or_default();
+            self.menu_layers.push(MenuLayer {
+                popup,
+                motion,
+                scroll: self.menu_scroll.clone(),
+                viewport: window.viewport_size(),
+                picker: (popup == Popup::RuleProfiles).then(|| self.rules.profile_bounds.get()),
+                cursor: self.cursor.filter(|_| window.last_input_was_keyboard()),
+                items: self.items(popup),
+                help: self.menu_help(popup),
+            });
+        }
+        let mut overlays = Vec::with_capacity(self.menu_layers.len());
+        self.menu_layers.retain_mut(|layer| {
+            let closing = self.popup != Some(layer.popup);
+            let Some(frame) = layer.motion.frame(!closing, window, cx) else {
+                return false;
+            };
+            overlays.push(layer.render(frame, closing, colors, window, cx));
+            true
+        });
+        overlays
+    }
+}
+
+impl MenuLayer {
+    fn render(
+        &self,
+        frame: motion::PopupFrame,
+        closing: bool,
+        colors: Palette,
+        window: &Window,
+        cx: &Context<Panel>,
+    ) -> Div {
+        let popup = self.popup;
+        let viewport = self.viewport;
+        let compact = viewport.height < px(320.);
+        let row_height = if compact && self.items.len() > 7 {
             28.
         } else if compact {
             30.
@@ -505,11 +548,19 @@ impl Panel {
         let confirmation = popup.confirmation();
         let profiles = matches!(popup, Popup::RuleProfiles | Popup::Scenes);
         let width = if confirmation || profiles {
-            px(340.).min(window.viewport_size().width - px(32.))
+            px(340.).min(viewport.width - px(32.))
         } else {
             px(216.)
         };
         let more = popup == Popup::More;
+        let picker = self.picker;
+        let gap = px(4.);
+        let max_height = if let Some(bounds) = picker {
+            let space = bounds.top().max(viewport.height - bounds.bottom());
+            space - gap - px(24.)
+        } else {
+            viewport.height - px(if more { 64. } else { 36. })
+        };
         let mut options = column()
             .id("popup-items")
             .debug_selector(|| {
@@ -520,15 +571,17 @@ impl Panel {
                 }
             })
             .overflow_y_scroll()
-            .on_scroll(cx.listener(Self::clear_menu_cursor))
-            .track_scroll(&self.menu_scroll)
-            .max_h(window.viewport_size().height - px(if more { 64. } else { 36. }))
+            .when(!closing, |menu| {
+                menu.on_scroll(cx.listener(Panel::clear_menu_cursor))
+            })
+            .track_scroll(&self.scroll)
+            .max_h(max_height)
             .gap_0()
-            .when_some(help, |menu, text| {
+            .when_some(self.help.clone(), |menu, text| {
                 menu.child(div().flex_shrink_0().p(px(10.)).child(text))
             });
         let mut buttons = row().flex_shrink_0().flex_wrap().justify_end().p(px(6.));
-        for (index, item) in items.into_iter().enumerate() {
+        for (index, item) in self.items.iter().enumerate() {
             let action = item.action;
             let danger = matches!(
                 action,
@@ -540,21 +593,8 @@ impl Panel {
                     | Action::DeleteRule(_)
                     | Action::Protect(_)
             );
-            let pointed = window.last_input_was_keyboard() && self.cursor == Some(index);
-            let detail = match action {
-                Action::Go(Page::Tasks) => Some(
-                    (self.state.tasks.len()
-                        + usize::from(self.state.settings.manual.in_progress()))
-                    .to_string(),
-                ),
-                Action::SelectProfile(id) => self
-                    .state
-                    .settings
-                    .profile(id)
-                    .ok()
-                    .map(|profile| profile.plan.limit.label()),
-                _ => None,
-            };
+            let pointed = self.cursor == Some(index);
+            let detail = item.detail.clone();
             let label = match &detail {
                 Some(detail) => format!("{} · {detail}", item.label),
                 None => item.label.clone(),
@@ -584,7 +624,7 @@ impl Panel {
                     .px(px(12.))
                     .max_w_full()
                     .justify_center()
-                    .child(div().truncate().child(item.label));
+                    .child(div().truncate().child(item.label.clone()));
                 buttons = buttons.child(motion::respond(
                     entry,
                     colors,
@@ -596,16 +636,17 @@ impl Panel {
                                 feedback.ink(colors),
                             )
                         } else {
-                            let (base, text) = if danger {
-                                (gpui::rgb(0xb43927), gpui::rgb(0xffffff))
+                            if danger {
+                                (
+                                    colors.danger_button(feedback.hover, feedback.press),
+                                    colors.on_danger,
+                                )
                             } else {
-                                (colors.accent, colors.on_accent)
-                            };
-                            (
-                                base.blend(gpui::rgb(0xffffff).alpha(0.07 * feedback.hover))
-                                    .blend(gpui::rgb(0).alpha(0.14 * feedback.press)),
-                                text,
-                            )
+                                (
+                                    colors.primary_button(feedback.hover, feedback.press),
+                                    colors.on_accent,
+                                )
+                            }
                         };
                         entry.bg(fill).text_color(ink).when(pointed, |button| {
                             motion::outline(button, if cancel { colors.accent } else { ink }, 8.)
@@ -615,6 +656,9 @@ impl Panel {
                 continue;
             }
             let entry = entry.px(px(10.)).h(px(row_height)).gap(px(10.));
+            let text = item.label.clone();
+            let symbol = item.symbol;
+            let selected = item.selected;
             let entry = motion::respond(entry, colors, target, move |entry, feedback| {
                 let highlight = if pointed {
                     1.
@@ -636,78 +680,118 @@ impl Panel {
                 entry
                     .bg(fill)
                     .text_color(ink)
-                    .when(!item.symbol.is_empty(), |entry| {
-                        entry.child(icon(item.symbol, if danger { ink } else { colors.muted }))
+                    .when_some(symbol, |entry, symbol| {
+                        entry.child(symbol.view(if danger { ink } else { colors.muted }))
                     })
                     .when(profiles && !closing, |entry| {
                         entry.child(
-                            full_label(format!("pick-{index}"), item.label.clone())
+                            full_label(format!("pick-{index}"), text.clone())
                                 .min_w_0()
                                 .flex_1(),
                         )
                     })
                     .when(!profiles || closing, |entry| {
-                        entry.child(div().min_w_0().flex_1().truncate().child(item.label))
+                        entry.child(div().min_w_0().flex_1().truncate().child(text))
                     })
-                    .when(item.selected, |entry| {
-                        entry.child(icon("check", colors.accent))
+                    .when(selected, |entry| {
+                        entry.child(Icon::Selected.view(colors.accent))
                     })
                     .when_some(detail, |entry, detail| entry.child(colors.small(detail)))
             });
-            options = options.child(entry);
+            options = if item.divider_before && index > 0 {
+                options.child(
+                    column()
+                        .flex_shrink_0()
+                        .gap_0()
+                        .child(div().h(px(1.)).mx(px(8.)).my(px(4.)).bg(colors.line))
+                        .child(entry),
+                )
+            } else {
+                options.child(entry)
+            };
         }
         if confirmation {
             options = options.child(buttons);
         }
-        let surface = column()
+        let from_top =
+            more || picker.is_some_and(|bounds| bounds.center().y <= viewport.height / 2.);
+        let mut surface = column()
             .id(format!("popup-{popup:?}"))
+            .debug_selector(|| {
+                if closing {
+                    "exiting-card".into()
+                } else {
+                    "popup-card".into()
+                }
+            })
+            .relative()
+            .top(if from_top {
+                -frame.offset
+            } else {
+                frame.offset
+            })
             .w(width)
-            .bg(colors.card)
+            .bg(colors.card.alpha(frame.background))
             .border_1()
-            .border_color(colors.line)
+            .border_color(colors.line.alpha(frame.background))
             .rounded(px(12.))
             .shadow_md()
             .p(px(5.))
             .occlude()
-            .on_mouse_move(cx.listener(Self::clear_menu_cursor))
-            .capture_any_mouse_down(cx.listener(Self::clear_menu_cursor))
-            .child(options);
-        Some(
+            .when(!closing, |surface| {
+                surface
+                    .on_mouse_move(cx.listener(Panel::clear_menu_cursor))
+                    .capture_any_mouse_down(cx.listener(Panel::clear_menu_cursor))
+            })
+            .child(options.opacity(frame.opacity));
+        for shadow in surface.style().box_shadow.iter_mut().flatten() {
+            shadow.color.a *= frame.shadow;
+        }
+        let menu = if let Some(bounds) = picker {
+            anchored()
+                .anchor(Anchor::TopRight)
+                .attach(bounds, Anchor::BottomRight)
+                .offset(point(px(0.), gap))
+                .child(surface)
+                .into_any_element()
+        } else {
             div()
-                .absolute()
-                .inset_0()
-                .opacity(opacity)
-                .occlude()
-                .on_mouse_move(cx.listener(Self::clear_menu_cursor))
-                .when(confirmation, |overlay| {
-                    overlay
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(gpui::rgb(0).alpha(0.12))
+                .when(!confirmation, |menu| menu.absolute())
+                .when(more, |menu| menu.top(px(41.)).right(px(106.)))
+                .when(!more && !confirmation, |menu| {
+                    menu.right(px(16.)).bottom(px(14.))
                 })
-                .when(!closing, |layer| {
-                    layer.child(div().absolute().inset_0().on_mouse_down(
+                .child(surface)
+                .into_any_element()
+        };
+        div()
+            .absolute()
+            .inset_0()
+            .when(closing, |layer| {
+                let current = window.viewport_size();
+                layer
+                    .right(current.width - viewport.width)
+                    .bottom(current.height - viewport.height)
+            })
+            .occlude()
+            .when(confirmation, |overlay| {
+                overlay
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(colors.scrim.alpha(colors.scrim.a * frame.opacity))
+            })
+            .when(!closing, |layer| {
+                layer
+                    .on_mouse_move(cx.listener(Panel::clear_menu_cursor))
+                    .child(div().absolute().inset_0().on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|panel, _, window, cx| {
                             cx.stop_propagation();
                             panel.dismiss(window, cx);
                         }),
                     ))
-                })
-                .child(
-                    div()
-                        .when(!confirmation, |menu| menu.absolute())
-                        .when(more, |menu| menu.top(px(41.)).right(px(106.)))
-                        .when(!more && !confirmation, |menu| {
-                            menu.right(px(16.)).bottom(px(14.))
-                        })
-                        .child(
-                            surface
-                                .relative()
-                                .top(px(if more { -6. } else { 6. }) * (1. - opacity)),
-                        ),
-                ),
-        )
+            })
+            .child(menu)
     }
 }

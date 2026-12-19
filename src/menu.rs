@@ -251,6 +251,25 @@ mod tests {
     }
 
     #[test]
+    fn task_list_only_appears_for_independent_sessions() {
+        let mut state = Snapshot::default();
+        let tasks = Command::Panel(PanelTarget::Tasks);
+        assert!(!commands(&state).contains(&tasks));
+        state.settings.manual.start(Plan::default()).unwrap();
+        assert!(!commands(&state).contains(&tasks));
+        state.tasks.push(crate::automation::Task {
+            id: 1,
+            rule: None,
+            label: "Download".into(),
+            session: state.settings.manual.clone(),
+        });
+        state.settings.manual.pause();
+        assert!(commands(&state).contains(&tasks));
+        state.tasks.clear();
+        assert!(!commands(&state).contains(&tasks));
+    }
+
+    #[test]
     fn idle_duration_configures_while_scene_starts_and_pinned_is_a_shortcut() {
         let mut state = Snapshot::default();
         let scene = state.settings.profiles[1].clone();

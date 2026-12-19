@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+  <path id="tile" fill="#FFEBC8" data-inactive="#EDEDED"
+        d="M14 4 H50 Q60 4 60 14 V50 Q60 60 50 60 H14 Q4 60 4 50 V14 Q4 4 14 4 Z"/>
+  <path id="handle" fill="#784B23" data-inactive="#545454" fill-rule="evenodd"
+        d="M41 26 H46 A9 9 0 0 1 46 44 H39 V39.5 H46 A4.5 4.5 0 0 0 46 30.5 H41 Z"/>
+  <path id="cup" fill="#8B5A2B" data-inactive="#636363"
+        d="M15 22 H41 Q44 22 44 25 V35 C44 43 39 49 32 49 H24 C17 49 12 43 12 35 V25 Q12 22 15 22 Z"/>
+  <path id="saucer" fill="#784B23" data-inactive="#545454"
+        d="M10 51 H46 C48.5 51 49 53 46 54 C38 57 18 57 10 54 C7 53 7.5 51 10 51 Z"/>
+  <path id="steam" fill="none" stroke="#C87832" data-inactive="#888888" stroke-width="3.2" stroke-linecap="round"
+        d="M20 17 C16.5 13.5 22.5 13 20 9.5 M28 17 C24 13 31 12.5 28 8.5 M36 17 C32.5 13.5 38.5 13 36 9.5"/>
+</svg>

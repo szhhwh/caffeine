@@ -7,35 +7,46 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationCore
 
 $mark = [xml][File]::ReadAllText((Join-Path $PSScriptRoot 'mark.svg'))
-$letter = [Geometry]::Parse($mark.svg.path[0].d)
-$steam = [Geometry]::Parse($mark.svg.path[1].d)
+$viewWidth = [double]($mark.svg.viewBox -split '\s+')[2]
 
 function New-CaffeineFrame([int]$size, [bool]$active) {
     $visual = [DrawingVisual]::new()
     $drawing = $visual.RenderOpen()
-    $scale = $size / 48
+    $resolution = 4 * $size
+    $scale = $resolution / $viewWidth
     $drawing.PushTransform([ScaleTransform]::new($scale, $scale))
-
-    $green = [Brush]'#11664E'
-    $porcelain = [Brush]'#FAFAF7'
-    $tile = if ($active) { $green } else { $porcelain }
-    $ink = if ($active) { $porcelain } else { $green }
-    $edge = if ($active) { [Brush]'#388368' } else { [Brush]'#B9CAC1' }
-    $drawing.DrawRoundedRectangle($tile, [Pen]::new($edge, 1), [Rect]::new(1, 1, 46, 46), 11, 11)
-    $drawing.PushTransform([TranslateTransform]::new(8, 4))
-    $drawing.DrawGeometry($ink, $null, $letter)
-    $width = if ($size -le 24) { 3.8 } else { [double]$mark.svg.path[1].'stroke-width' }
-    $pen = [Pen]::new($ink, $width)
-    $pen.StartLineCap = $pen.EndLineCap = 'Round'
-    $drawing.DrawGeometry($null, $pen, $steam)
-    $drawing.Pop()
+    foreach ($path in $mark.svg.path) {
+        $geometry = [Geometry]::Parse($path.d)
+        $fill = $pen = $null
+        if ($path.stroke) {
+            $color = if ($active) { $path.stroke } else { $path.'data-inactive' }
+            $pen = [Pen]::new([Brush]$color, [double]$path.'stroke-width')
+            $pen.StartLineCap = $pen.EndLineCap = $path.'stroke-linecap'
+        } else {
+            $color = if ($active) { $path.fill } else { $path.'data-inactive' }
+            $fill = [Brush]$color
+        }
+        $drawing.DrawGeometry($fill, $pen, $geometry)
+    }
     $drawing.Pop()
     $drawing.Close()
 
-    $bitmap = [RenderTargetBitmap]::new($size, $size, 96, 96, [PixelFormats]::Pbgra32)
+    $bitmap = [RenderTargetBitmap]::new($resolution, $resolution, 96, 96, [PixelFormats]::Pbgra32)
     $bitmap.Render($visual)
+    if (!$active) {
+        $opacityVisual = [DrawingVisual]::new()
+        $opacityDrawing = $opacityVisual.RenderOpen()
+        $opacityDrawing.PushOpacity(180 / 255)
+        $opacityDrawing.DrawImage($bitmap, [Rect]::new(0, 0, $resolution, $resolution))
+        $opacityDrawing.Pop()
+        $opacityDrawing.Close()
+        $faded = [RenderTargetBitmap]::new($resolution, $resolution, 96, 96, [PixelFormats]::Pbgra32)
+        $faded.Render($opacityVisual)
+        $bitmap = $faded
+    }
+    $frame = [TransformedBitmap]::new($bitmap, [ScaleTransform]::new(0.25, 0.25))
     $encoder = [PngBitmapEncoder]::new()
-    $encoder.Frames.Add([BitmapFrame]::Create($bitmap))
+    $encoder.Frames.Add([BitmapFrame]::Create($frame))
     $stream = [MemoryStream]::new()
     $encoder.Save($stream)
     return ,$stream.ToArray()

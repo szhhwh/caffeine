@@ -1,7 +1,6 @@
 use super::*;
-use crate::{config::Profile, i18n::Builtin};
+use crate::config::Profile;
 use gpui::{FontWeight, div};
-use widgets::icon;
 
 impl Panel {
     pub(super) fn edit_profile(&mut self, id: u32, window: &mut Window, cx: &mut Context<Self>) {
@@ -140,7 +139,7 @@ impl Panel {
                             .when(index > 0, |buttons| {
                                 buttons.child(colors.glyph(
                                     "earlier",
-                                    "arrow-up",
+                                    Icon::MoveUp,
                                     tr::earlier(),
                                     cx,
                                     move |panel, _, _| {
@@ -151,7 +150,7 @@ impl Panel {
                             .when(index + 1 < profiles.len(), |buttons| {
                                 buttons.child(colors.glyph(
                                     "later",
-                                    "arrow-down",
+                                    Icon::MoveDown,
                                     tr::later(),
                                     cx,
                                     move |panel, _, _| panel.profile_position = index + 1,
@@ -166,13 +165,6 @@ impl Panel {
         for profile in profiles {
             let id = profile.id;
             let name = self.state.settings.profile_title(profile);
-            let symbol = match profile.builtin {
-                Some(Builtin::Reading) => "book-open",
-                Some(Builtin::Presentation) => "presentation",
-                Some(Builtin::Download) => "download",
-                Some(Builtin::Everyday) => "coffee",
-                None => "bookmark",
-            };
             let detail = format!(
                 "{} · {}",
                 profile.plan.limit.label(),
@@ -189,7 +181,7 @@ impl Panel {
                 .gap(px(12.))
                 .px(px(6.))
                 .py(px(10.))
-                .child(icon(symbol, colors.muted))
+                .child(Icon::scene(profile.builtin).view(colors.muted))
                 .child(
                     column()
                         .flex_1()
@@ -204,14 +196,14 @@ impl Panel {
                                         .text_size(px(16.)),
                                 )
                                 .when(profile.pinned, |title| {
-                                    title.child(icon("pin", colors.accent))
+                                    title.child(Icon::Pinned.view(colors.accent))
                                 })
                                 .when(
                                     self.state
                                         .settings
                                         .current_profile()
                                         .is_some_and(|current| current.id == id),
-                                    |title| title.child(icon("check", colors.accent)),
+                                    |title| title.child(Icon::Selected.view(colors.accent)),
                                 ),
                         )
                         .child(colors.small(detail)),
@@ -224,16 +216,16 @@ impl Panel {
                     .child(colors.list_item(edit))
                     .child(colors.glyph(
                         format!("run-{id}"),
-                        "play",
+                        Icon::Run,
                         format!("{} {name}", tr::run()),
                         cx,
                         move |panel, window, cx| panel.select_profile(id, window, cx),
                     )),
             );
         }
-        list.child(row().pt(px(10.)).child(colors.button(
+        list.child(row().pt(px(10.)).child(colors.add_button(
             "new-profile",
-            format!("+ {}", tr::new_profile()),
+            tr::new_profile(),
             false,
             cx,
             |panel, window, cx| panel.edit_profile(0, window, cx),
@@ -257,14 +249,14 @@ impl Panel {
             .gap(px(16.))
             .child(
                 row()
-                    .child(icon(
+                    .child(
                         if self.state.supply.charging {
-                            "battery-charging"
+                            Icon::Charging
                         } else {
-                            "battery"
-                        },
-                        colors.accent,
-                    ))
+                            Icon::Battery
+                        }
+                        .view(colors.accent),
+                    )
                     .child(colors.heading(self.state.supply.label())),
             )
             .child(

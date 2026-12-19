@@ -1,8 +1,7 @@
-use super::theme::Palette;
+use super::{Icon, theme::Palette};
 use gpui::{
     Animation, AnimationExt, App, Div, ElementId, FocusHandle, IntoElement, MouseButton, Rgba,
     SpringAnimation, SpringConfig, Stateful, Transformation, Window, div, prelude::*, px, radians,
-    svg,
 };
 use std::{
     cell::{Cell, OnceCell},
@@ -26,7 +25,61 @@ fn ease(progress: f32) -> f32 {
 }
 
 #[derive(Default)]
-pub(super) struct Fade {
+pub(super) struct PopupMotion {
+    phase: f32,
+    opening: bool,
+    last_frame: Option<Instant>,
+}
+
+pub(super) struct PopupFrame {
+    pub opacity: f32,
+    pub background: f32,
+    pub shadow: f32,
+    pub offset: gpui::Pixels,
+}
+
+impl PopupMotion {
+    fn advance(&mut self, opening: bool, now: Instant, snap: bool) -> Option<PopupFrame> {
+        let target = f32::from(opening);
+        if snap {
+            self.phase = target;
+        } else if self.opening == opening
+            && let Some(last) = self.last_frame
+        {
+            let elapsed = now.saturating_duration_since(last).as_secs_f32();
+            let step = if opening {
+                elapsed / 0.16
+            } else {
+                -elapsed / 0.128
+            };
+            self.phase = (self.phase + step).clamp(0., 1.);
+        }
+        self.opening = opening;
+        self.last_frame = (self.phase != target).then_some(now);
+        if !opening && self.phase == 0. {
+            return None;
+        }
+        let opacity = ease(self.phase);
+        Some(PopupFrame {
+            opacity,
+            background: ease((self.phase * 1.5).min(1.)),
+            shadow: ease((self.phase * 3. - 2.).max(0.)),
+            offset: px(6. * (1. - opacity)),
+        })
+    }
+
+    pub fn frame(&mut self, opening: bool, window: &Window, cx: &App) -> Option<PopupFrame> {
+        let snap = cx.reduce_motion() || (!opening && !window.is_window_active());
+        let frame = self.advance(opening, cx.background_executor().now(), snap)?;
+        if self.last_frame.is_some() {
+            window.request_animation_frame();
+        }
+        Some(frame)
+    }
+}
+
+#[derive(Default)]
+struct Fade {
     start: Option<Instant>,
     from: f32,
     target: bool,
@@ -47,14 +100,7 @@ impl Fade {
         self.from + (end - self.from) * ease(elapsed.div_duration_f32(duration))
     }
 
-    pub fn update(
-        &mut self,
-        target: bool,
-        now: Instant,
-        enter: u64,
-        leave: u64,
-        snap: bool,
-    ) -> f32 {
+    fn update(&mut self, target: bool, now: Instant, enter: u64, leave: u64, snap: bool) -> f32 {
         if snap {
             self.start = None;
             self.target = target;
@@ -69,7 +115,7 @@ impl Fade {
         current
     }
 
-    pub fn running(&self) -> bool {
+    fn running(&self) -> bool {
         self.start.is_some()
     }
 }
@@ -370,22 +416,17 @@ pub(super) fn reveal(
 const SWITCH: SpringConfig = SpringConfig::new(2500., 100., 1.);
 
 pub(super) fn chevron(color: Rgba, expanded: bool) -> impl IntoElement {
-    svg()
-        .path("icons/chevron-down.svg")
-        .size(px(17.))
-        .flex_shrink_0()
-        .text_color(color)
-        .with_spring(
-            "chevron",
-            SpringAnimation::new(SWITCH)
-                .to(if expanded { 1f32 } else { 0. })
-                .with_epsilon(0.005),
-            |icon, progress| {
-                icon.with_transformation(Transformation::rotate(radians(
-                    std::f32::consts::PI * progress,
-                )))
-            },
-        )
+    Icon::chevron(color).with_spring(
+        "chevron",
+        SpringAnimation::new(SWITCH)
+            .to(if expanded { 1f32 } else { 0. })
+            .with_epsilon(0.005),
+        |icon, progress| {
+            icon.with_transformation(Transformation::rotate(radians(
+                std::f32::consts::PI * progress,
+            )))
+        },
+    )
 }
 
 pub(super) fn toggle(
@@ -428,7 +469,7 @@ pub(super) fn toggle(
                             .rounded_full()
                             .w(px(diameter + stretch))
                             .h(px(diameter))
-                            .bg(gpui::rgb(0xffffff).blend(colors.on_accent.alpha(position)))
+                            .bg(colors.knob.blend(colors.on_accent.alpha(position)))
                             .shadow_sm(),
                     )
             },
@@ -469,6 +510,26 @@ mod tests {
         assert_eq!(sample(110, false, false), 0.);
         assert_eq!(sample(120, true, true), 1.);
         assert!(!fade.running());
+    }
+
+    #[test]
+    fn popup_motion_reverses_without_jumping() {
+        let mut motion = PopupMotion::default();
+        let start = Instant::now();
+        let opening = motion.advance(true, start, false).unwrap();
+        let middle = motion
+            .advance(true, start + Duration::from_millis(80), false)
+            .unwrap();
+        assert!(opening.opacity < middle.opacity && middle.opacity < 1.);
+
+        let reversed = motion
+            .advance(false, start + Duration::from_millis(120), false)
+            .unwrap();
+        assert_eq!(reversed.opacity, middle.opacity);
+        let closing = motion
+            .advance(false, start + Duration::from_millis(160), false)
+            .unwrap();
+        assert!(closing.opacity < reversed.opacity && closing.opacity > 0.);
     }
 
     #[test]

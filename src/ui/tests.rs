@@ -1,5 +1,5 @@
 use super::*;
-use gpui::{AssetSource, Entity, TestAppContext, VisualTestContext, WindowVisibility};
+use gpui::{Entity, TestAppContext, VisualTestContext, WindowVisibility};
 use std::time::Duration;
 
 static PANEL_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -121,14 +121,23 @@ fn pointer_feedback_and_keyboard_focus_stay_local(cx: &mut TestAppContext) {
         assert!(view.debug_bounds("popup-exit").is_none());
         assert!(view.debug_bounds("keyboard-ring").is_none());
         assert!(view.update(|window, _| opener.upgrade().unwrap().is_focused(window)));
-        for id in ["display", "duration", "toggle"] {
+        for id in ["display", "duration"] {
             assert_eq!(control_fill(view, id), None, "{id}");
         }
         view.simulate_keystrokes("shift-tab");
         draw(view, 0);
         let duration = view.debug_bounds("duration").unwrap();
+        let toggle = view.debug_bounds("toggle").unwrap();
+        assert!(duration.size.width < px(180.), "{duration:?}");
+        assert!(toggle.size.width < px(140.), "{toggle:?}");
         let ring = view.debug_bounds("keyboard-ring").expect("keyboard focus");
-        assert!(ring.left() > duration.center().x && ring.right() <= duration.right());
+        assert!(
+            ring.left() >= duration.left()
+                && ring.right() <= duration.right() + px(8.)
+                && ring.top() >= duration.top()
+                && ring.bottom() <= duration.bottom(),
+            "{ring:?} {duration:?}"
+        );
         assert_eq!(control_fill(view, "duration"), None);
         view.simulate_keystrokes("tab");
         draw(view, 0);
@@ -160,7 +169,13 @@ fn pointer_feedback_and_keyboard_focus_stay_local(cx: &mut TestAppContext) {
         draw(view, 0);
         let display = view.debug_bounds("display").unwrap();
         let ring = view.debug_bounds("keyboard-ring").unwrap();
-        assert!(ring.left() > display.center().x && ring.right() <= display.right());
+        assert!(
+            ring.left() >= display.left()
+                && ring.right() <= display.right() + px(8.)
+                && ring.top() >= display.top()
+                && ring.bottom() <= display.bottom(),
+            "{ring:?} {display:?}"
+        );
         view.simulate_mouse_move(outside, None, Default::default());
         draw(view, 200);
         assert!(view.debug_bounds("keyboard-ring").is_none());
@@ -176,7 +191,6 @@ fn pointer_feedback_and_keyboard_focus_stay_local(cx: &mut TestAppContext) {
         draw(view, 0);
         draw(view, 60);
         assert!(view.debug_bounds("switch-knob").unwrap().size.width > rest.size.width);
-        assert_eq!(control_fill(view, "toggle"), None);
         view.simulate_event(gpui::MouseUpEvent {
             button: gpui::MouseButton::Left,
             position,
@@ -211,7 +225,8 @@ fn pointer_feedback_and_keyboard_focus_stay_local(cx: &mut TestAppContext) {
         second_click(view, "toggle");
         assert!(requests.is_empty());
         click(view, "more");
-        click(view, "option-6");
+        click(view, "option-4");
+        panel.update(view, |panel, _| assert_eq!(panel.popup, Some(Popup::Quit)));
         draw(view, 200);
         assert!(view.debug_bounds("keyboard-ring").is_none());
         let cancel = view.debug_bounds("option-0").unwrap().center();
@@ -366,7 +381,6 @@ fn list_rows_choices_and_validation_feedback(cx: &mut TestAppContext) {
         assert_eq!(control_fill(view, "language-System"), None);
         click(view, "notify");
         draw(view, 100);
-        assert_eq!(control_fill(view, "notify"), None);
         change_page(&panel, view, Page::Power);
         view.update(|window, cx| {
             panel.update(cx, |panel, cx| {
@@ -398,7 +412,10 @@ fn list_rows_choices_and_validation_feedback(cx: &mut TestAppContext) {
         });
         click(view, "rule-profiles");
         draw(view, 200);
-        let position = view.debug_bounds("popup-items").unwrap().center();
+        let menu = view.debug_bounds("popup-items").unwrap();
+        let picker = view.debug_bounds("rule-profiles").unwrap();
+        assert!(menu.top() > picker.bottom() && menu.bottom() < px(720.));
+        let position = menu.center();
         view.simulate_mouse_move(position, None, Default::default());
         view.simulate_keystrokes("down");
         draw(view, 0);
@@ -414,6 +431,73 @@ fn list_rows_choices_and_validation_feedback(cx: &mut TestAppContext) {
             assert_eq!(panel.popup, Some(Popup::RuleProfiles));
         });
     }
+}
+
+#[gpui::test]
+fn rule_profile_menu_follows_picker(cx: &mut TestAppContext) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let _guard = PANEL_TEST.lock().unwrap();
+    cx.update(gpui_component::init);
+    cx.update(popup::init);
+    let (commands, _requests) = async_channel::bounded(64);
+    let (publish, updates) = async_channel::bounded(1);
+    let mut entity = None;
+    let (_, view) = cx.add_window_view(|window, cx| {
+        let panel = cx.new(|cx| Panel::new(Snapshot::default(), commands, updates, window, cx));
+        entity = Some(panel.clone());
+        Root::new(panel, window, cx)
+    });
+    let panel = entity.unwrap();
+    view.update(|window, _| window.activate_window());
+    view.simulate_scale_factor_change(2.);
+    view.simulate_resize(size(px(440.), px(504.)));
+    view.run_until_parked();
+    let mut snapshot = Snapshot::default();
+    snapshot.settings.language = Language::Chinese;
+    publish_state(&publish, &snapshot, view);
+    change_page(&panel, view, Page::Automation);
+    click(view, "new-rule");
+    click(view, "rule-profiles");
+    for (width, height, above) in [(440., 504., false), (900., 720., false), (360., 280., true)] {
+        view.simulate_resize(size(px(width), px(height)));
+        view.run_until_parked();
+        draw(view, 200);
+        let picker = view.debug_bounds("rule-profiles").unwrap();
+        let menu = view.debug_bounds("popup-items").unwrap();
+        let gap = if above {
+            picker.top() - menu.bottom()
+        } else {
+            menu.top() - picker.bottom()
+        };
+        assert!((px(6.)..=px(14.)).contains(&gap), "{picker:?} {menu:?}");
+        assert!((picker.right() - menu.right() - px(6.)).abs() <= px(1.));
+        assert!(menu.top() > px(6.) && menu.bottom() < px(height - 6.));
+    }
+    click(view, "option-1");
+    panel.update(view, |panel, _| {
+        assert_eq!(panel.rules.profile, 2);
+        assert!(panel.popup.is_none());
+    });
+    snapshot.settings.language = Language::English;
+    publish_state(&publish, &snapshot, view);
+    click(view, "on-schedule");
+    draw(view, 200);
+    let bottom = view.debug_bounds("rule-profiles").unwrap().bottom();
+    assert!(bottom > px(280.));
+    panel.update(view, |panel, _| {
+        panel
+            .content_scroll
+            .set_offset(gpui::point(px(0.), px(260.) - bottom));
+    });
+    click(view, "rule-profiles");
+    draw(view, 200);
+    let picker = view.debug_bounds("rule-profiles").unwrap();
+    let menu = view.debug_bounds("popup-items").unwrap();
+    assert!((px(6.)..=px(14.)).contains(&(picker.top() - menu.bottom())));
+    view.simulate_keystrokes("escape");
+    panel.update(view, |panel, _| assert!(panel.popup.is_none()));
 }
 
 #[gpui::test]
@@ -446,9 +530,19 @@ fn confirmations_and_draft_changes(cx: &mut TestAppContext) {
     draw(view, 0);
     draw(view, 200);
     if cfg!(debug_assertions) {
-        let detail = view.debug_bounds("status-detail").unwrap();
+        let detail = view.debug_bounds("task-detail").unwrap();
         assert!(detail.bottom() <= px(280.), "{detail:?}");
-        click(view, "status-detail");
+        snapshot.lid_pending = true;
+        publish_state(&publish, &snapshot, view);
+        let tasks = view.debug_bounds("task-detail").unwrap();
+        let recovery = view.debug_bounds("power-detail").unwrap();
+        assert!(tasks.bottom() <= recovery.top() && recovery.bottom() <= px(280.));
+        click(view, "more");
+        assert!(view.debug_bounds("option-5").is_none());
+        view.simulate_keystrokes("escape");
+        click(view, "task-detail");
+        snapshot.lid_pending = false;
+        panel.update(view, |panel, _| assert_eq!(panel.page, Page::Tasks));
         assert_eq!(
             requests.try_recv().unwrap(),
             Request::WatchTimers(TimerFeed::Tasks)
@@ -741,6 +835,18 @@ fn home_scene_picker_and_tray_destinations(cx: &mut TestAppContext) {
         assert!(bounds.bottom() <= px(280.), "{bounds:?}");
         click(view, "scene");
         click(view, "option-5");
+        panel.update(view, |panel, _| assert_eq!(panel.page, Page::Profiles));
+        assert_eq!(
+            requests.try_recv().unwrap(),
+            Request::WatchTimers(TimerFeed::Off)
+        );
+        click(view, "back");
+        assert_eq!(
+            requests.try_recv().unwrap(),
+            Request::WatchTimers(TimerFeed::Home)
+        );
+        click(view, "scene");
+        click(view, "option-4");
         assert_eq!(requests.try_recv().unwrap(), Request::Stop(2, true));
     }
     snapshot.target = PanelTarget::Tasks;
@@ -809,6 +915,7 @@ fn compact_panel_navigation_and_transitions(cx: &mut TestAppContext) {
             view.debug_bounds("switch-knob").unwrap().origin.x,
             start + px(34.)
         );
+        assert!(view.debug_bounds("task-detail").is_none());
         click(view, "more");
         let opening = view.debug_bounds("popup-items").unwrap().top();
         draw(view, 45);
@@ -827,12 +934,15 @@ fn compact_panel_navigation_and_transitions(cx: &mut TestAppContext) {
         view.run_until_parked();
         draw(view, 0);
         assert_eq!(view.debug_bounds("switch-knob").unwrap().origin.x, start);
+        assert!(view.debug_bounds("task-detail").is_none());
         click(view, "more");
         assert_eq!(view.debug_bounds("popup-items").unwrap().top(), settled);
         panel.update(view, |panel, _| assert_eq!(panel.popup, Some(Popup::More)));
         view.simulate_keystrokes("tab tab shift-tab");
         panel.update(view, |panel, _| assert_eq!(panel.cursor, Some(0)));
-        view.simulate_keystrokes("enter");
+        view.simulate_keystrokes("escape");
+        click(view, "scene");
+        view.simulate_keystrokes("up enter");
         panel.update(view, |panel, _| assert_eq!(panel.page, Page::Profiles));
         assert_eq!(
             requests.try_recv().unwrap(),
@@ -873,6 +983,25 @@ fn compact_panel_navigation_and_transitions(cx: &mut TestAppContext) {
         view.simulate_click(gpui::point(px(30.), px(100.)), Default::default());
         panel.update(view, |panel, _| assert!(panel.popup.is_none()));
         assert!(requests.is_empty());
+        for (keys, destination) in [
+            ("tab enter", Page::Link),
+            ("down down enter", Page::Automation),
+            ("tab tab tab enter", Page::Power),
+            ("shift-tab shift-tab enter", Page::Settings),
+        ] {
+            click(view, "more");
+            view.simulate_keystrokes(keys);
+            panel.update(view, |panel, _| assert_eq!(panel.page, destination));
+            assert_eq!(
+                requests.try_recv().unwrap(),
+                Request::WatchTimers(TimerFeed::Off)
+            );
+            click(view, "back");
+            assert_eq!(
+                requests.try_recv().unwrap(),
+                Request::WatchTimers(TimerFeed::Home)
+            );
+        }
     }
     view.simulate_visibility_change(WindowVisibility::Hidden);
     view.run_until_parked();
@@ -943,6 +1072,17 @@ fn compact_panel_navigation_and_transitions(cx: &mut TestAppContext) {
                                 "{popup:?} {menu:?}"
                             );
                             assert!(menu.size.height > px(40.));
+                            if popup == Popup::More {
+                                let options =
+                                    ["option-0", "option-1", "option-2", "option-3", "option-4"]
+                                        .map(|id| view.debug_bounds(id).unwrap());
+                                assert!(view.debug_bounds("option-5").is_none());
+                                assert!(options[4].bottom() <= menu.bottom());
+                                for (index, pair) in options.windows(2).enumerate() {
+                                    let gap = pair[1].top() - pair[0].bottom();
+                                    assert_eq!(gap > px(0.), index == 1 || index == 3);
+                                }
+                            }
                             view.update(|window, cx| {
                                 panel.update(cx, |panel, cx| panel.dismiss(window, cx))
                             });
@@ -970,50 +1110,4 @@ fn compact_panel_navigation_and_transitions(cx: &mut TestAppContext) {
     publish.try_send(snapshot).unwrap();
     view.run_until_parked();
     panel.update(view, |panel, _| assert_eq!(panel.page, Page::Home));
-}
-
-#[test]
-fn all_panel_icons_are_embedded() {
-    for name in [
-        "window-minimize",
-        "window-restore",
-        "window-maximize",
-        "window-close",
-        "ellipsis",
-        "layers",
-        "app-window",
-        "list-checks",
-        "workflow",
-        "log-out",
-        "pencil",
-        "monitor",
-        "laptop",
-        "battery",
-        "battery-charging",
-        "book-open",
-        "presentation",
-        "download",
-        "coffee",
-        "bookmark",
-        "pin",
-        "chevron-down",
-        "chevron-right",
-        "arrow-left",
-        "play",
-        "arrow-up",
-        "arrow-down",
-        "check",
-        "refresh-cw",
-        "square",
-        "plus",
-        "settings-2",
-        "moon",
-        "calendar",
-    ] {
-        let icon = assets::PanelAssets
-            .load(&format!("icons/{name}.svg"))
-            .unwrap()
-            .unwrap();
-        assert!(!icon.is_empty(), "{name}");
-    }
 }

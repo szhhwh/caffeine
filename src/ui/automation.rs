@@ -6,6 +6,7 @@ use crate::{
 };
 use gpui::div;
 use gpui_component::input::InputEvent;
+use std::{cell::Cell, rc::Rc};
 
 const PAGE_SIZE: usize = 6;
 
@@ -76,6 +77,7 @@ pub(super) struct RuleEditor {
     end: Field,
     weekdays: bool,
     pub(super) profile: u32,
+    pub(super) profile_bounds: Rc<Cell<Bounds<Pixels>>>,
     require_ac: bool,
     enabled: bool,
 }
@@ -90,6 +92,7 @@ impl RuleEditor {
             end: Field::new(tr::end_hint, "18:00", window, cx),
             weekdays: true,
             profile: 0,
+            profile_bounds: Rc::default(),
             require_ac: false,
             enabled: true,
         }
@@ -168,11 +171,13 @@ impl Panel {
         let mut content = column().gap(px(8.)).child(
             row()
                 .child(picker.query.view(320., colors, self).flex_1())
-                .child(
-                    colors.glyph("search", "refresh-cw", tr::refresh(), cx, |panel, _, cx| {
-                        panel.search(cx)
-                    }),
-                ),
+                .child(colors.glyph(
+                    "search",
+                    Icon::Refresh,
+                    tr::refresh(),
+                    cx,
+                    |panel, _, cx| panel.search(cx),
+                )),
         );
         if picker.loading {
             return content.child(colors.small(tr::searching()));
@@ -211,14 +216,14 @@ impl Panel {
                 )
                 .px(px(6.))
                 .h(px(36.))
-                .child(widgets::icon("app-window", colors.muted))
+                .child(Icon::App.view(colors.muted))
                 .child(
                     full_label(format!("process-{}", target.pid), target.name.clone())
                         .flex_1()
                         .min_w_0(),
                 )
                 .child(colors.small(format!("PID {}", target.pid)))
-                .child(widgets::icon("chevron-right", colors.muted));
+                .child(Icon::Next.view(colors.muted));
             content = content.child(colors.list_item(entry));
         }
         content.child(
@@ -462,6 +467,19 @@ impl Panel {
 
     fn rule_editor(&self, id: u32, colors: Palette, cx: &Context<Self>) -> Div {
         let draft = &self.rules;
+        let expanded = self.popup == Some(Popup::RuleProfiles);
+        let profile_bounds = draft.profile_bounds.clone();
+        let profile_section =
+            colors
+                .section()
+                .on_children_prepainted(move |children, window, _| {
+                    if let Some(&bounds) = children.first()
+                        && profile_bounds.replace(bounds) != bounds
+                        && expanded
+                    {
+                        window.request_animation_frame();
+                    }
+                });
         column()
             .gap_4()
             .child(colors.heading(if id == 0 {
@@ -525,30 +543,35 @@ impl Panel {
                 ))
             })
             .child(
-                colors.section().child(
-                    colors.picker(
-                        colors
-                            .action(
-                                "rule-profiles",
-                                tr::run_profile(),
-                                cx,
-                                |panel, window, cx| panel.show(Popup::RuleProfiles, window, cx),
-                            )
-                            .h(px(38.))
-                            .px(px(4.))
-                            .child(tr::run_profile())
-                            .child(div().flex_1()),
-                        full_label(
-                            "rule-profile",
-                            self.state
-                                .settings
-                                .profile(draft.profile)
-                                .map(|profile| self.state.settings.profile_title(profile))
-                                .unwrap_or_default(),
-                        )
-                        .min_w_0(),
-                        self.popup == Some(Popup::RuleProfiles),
-                    ),
+                profile_section.child(
+                    row()
+                        .h(px(38.))
+                        .justify_between()
+                        .child(div().child(tr::run_profile()))
+                        .child(
+                            colors.picker(
+                                colors
+                                    .action(
+                                        "rule-profiles",
+                                        tr::run_profile(),
+                                        cx,
+                                        |panel, window, cx| {
+                                            panel.show(Popup::RuleProfiles, window, cx)
+                                        },
+                                    )
+                                    .h(px(38.)),
+                                full_label(
+                                    "rule-profile",
+                                    self.state
+                                        .settings
+                                        .profile(draft.profile)
+                                        .map(|profile| self.state.settings.profile_title(profile))
+                                        .unwrap_or_default(),
+                                )
+                                .min_w_0(),
+                                expanded,
+                            ),
+                        ),
                 ),
             )
             .child(colors.switch(
@@ -582,9 +605,9 @@ impl Panel {
             row()
                 .justify_between()
                 .child(colors.small(tr::independent()).flex_1())
-                .child(colors.button(
+                .child(colors.add_button(
                     "new-rule",
-                    format!("+ {}", tr::new_rule()),
+                    tr::new_rule(),
                     true,
                     cx,
                     |panel, window, cx| panel.edit_rule(None, window, cx),
@@ -615,12 +638,6 @@ impl Panel {
                 tr::waiting()
             };
             let trigger = rule.trigger.label();
-            let symbol = match rule.trigger {
-                Trigger::Connected => "battery-charging",
-                Trigger::Displays => "monitor",
-                Trigger::Process(_) => "app-window",
-                Trigger::Schedule { .. } => "calendar",
-            };
             let detail = if rule.require_ac {
                 format!("{status} · {} · {profile}", tr::only_ac())
             } else {
@@ -637,7 +654,7 @@ impl Panel {
                 .px(px(6.))
                 .py(px(8.))
                 .gap(px(12.))
-                .child(widgets::icon(symbol, colors.muted))
+                .child(Icon::trigger(&rule.trigger).view(colors.muted))
                 .child(
                     column()
                         .min_w_0()

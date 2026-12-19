@@ -5,6 +5,7 @@ mod automation;
 mod autostart;
 mod config;
 mod i18n;
+mod icons;
 mod ipc;
 mod menu;
 mod mode;

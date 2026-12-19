@@ -13,13 +13,13 @@ Use the Start menu or desktop shortcut after installation. The portable executab
 | Use the **Keep awake** switch or left-click the tray icon | Start, pause or resume |
 | Change the duration or display setting from Home or the tray | Adjust just that option. The switch stays off when idle |
 | Choose a scene from **Scenes** or a pinned shortcut | Apply its settings and start immediately. Confirm first if a session is running or paused |
-| Open **···** in the title bar | Manage scenes, link an app, view sessions, configure automation, power and preferences, or quit |
+| Open **···** in the title bar | Link an app, Automation, Power & lid, Preferences, Quit Caffeine |
 | Middle-click the tray icon | Add 15 minutes to the current timer only |
 | Right-click the tray icon | Check time left, pause, resume, end the session, change settings or open the control center |
 | Close the window | Release the UI process and keep background sessions running |
 | Choose **Quit** in the tray menu | Pause Keep awake, end other sessions and restore power settings |
 
-The home screen shows the estimated end time below the switch. An extra row appears when other sessions, power restrictions or lid settings need attention. Press `Esc` to close a menu or go back one level. Use the arrow keys, `Tab` or `Shift+Tab` to move through menu items and `Enter` to select.
+The home screen shows the estimated end time below the switch. Select a status message to review other sessions, power restrictions or lid settings. Press `Esc` to close a menu or go back one level. Use the arrow keys, `Tab` or `Shift+Tab` to move through menu items and `Enter` to select.
 
 Under **Preferences**, choose System, 简体中文 or English and select a light, dark or system theme. Built-in scene names follow the language. Names you enter stay as written. Select **Reduce motion** to disable switch, menu and page transitions. Caffeine also respects the Windows setting for disabled animations. Start at sign-in is opt-in on fresh installs. Timer notifications apply only to the session controlled from Home and the tray.
 
@@ -31,14 +31,16 @@ Under **Preferences**, choose System, 简体中文 or English and select a light
 
 **Scenes** temporarily apply a duration, display and lid behavior together. For example, if you start **Overnight download** and then choose 30 minutes, the display can still sleep and the scene reads **Custom**. These changes leave the saved scene and your usual settings intact. Pausing or quitting preserves progress. Ending the session or letting it expire restores your original settings, even after several scene changes.
 
-Under **Manage scenes**, select a name to edit or press play to start. Pin favorites to the tray menu. Reordering takes effect when you save. Editing a saved scene leaves a running session unchanged. Update any rules that use a scene before deleting it.
+Open **Scenes** on Home or in the tray menu and choose **Manage scenes** at the bottom. Select a name to edit or press play to start. Pin favorites to the tray menu. Reordering takes effect when you save. Editing a saved scene leaves a running session unchanged. Update any rules that use a scene before deleting it.
 
 ## Linked apps and automation
 
 - **Link an app** suits one-off downloads, builds or renders. Search by name or PID, select a process, choose its duration and power options, then select **Link and start**. New links default to unlimited time, allow the display to sleep and leave lid behavior to Windows. A link ends on process exit or timer expiry, whichever happens first. Another instance with the same name cannot take over.
 - **Automation** can respond to external power, multiple displays, a process name or a local time range. Add a power requirement if needed. A name-based rule ends when the last matching process exits. Overnight schedules use the start day for weekday checks. Enabled rules are evaluated on save and at background startup.
 
-Linked apps and automation run independently of the home switch. The display stays on while any session requests it. **Sessions** shows the source, remaining time and combined effect. Ending one session leaves the others running. Confirming **End all** also clears paused progress. If the list changes during confirmation, review it again. After you stop a session or its timer expires, a rule waits for its next trigger.
+Linked apps and automation run independently of the home switch. The display stays on while any session requests it.
+
+**Other sessions keeping awake** appears on Home and in the tray menu only while linked apps or automation are keeping the computer awake. The count includes only those independent sessions. Select the message to open **Sessions** and check each source, the remaining time and the combined effect. Ending one session leaves the others running. Confirming **End all** also clears paused progress. If the list changes during confirmation, review it again. After you stop a session or its timer expires, a rule waits for its next trigger.
 
 ## Power and recovery
 
@@ -61,7 +63,7 @@ cargo build --release --locked
 iscc installer.iss
 ```
 
-The executable is `target\release\caffeine.exe`. Installers go to `installer_output`. Run `pwsh -File assets/draw-icons.ps1` after changing `assets/mark.svg` to regenerate both tray icons.
+The executable is `target\release\caffeine.exe`. Installers go to `installer_output`. Application icons are managed in `src/icons`. Run `pwsh -File src/icons/draw-icons.ps1` after changing `src/icons/mark.svg` to regenerate both tray icons.
 
 Only the visible **Sessions** page requests per-second timer updates. The home screen receives updates when the remaining minute changes. Starting or ending sessions and changing settings still trigger immediate updates. The background timer stays off when there is no work, recovery or polling to do.
 

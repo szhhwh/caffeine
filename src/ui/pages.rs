@@ -2,7 +2,6 @@ use super::*;
 use crate::mode::Session;
 use chrono::{Local, TimeZone};
 use gpui::{FontWeight, div};
-use widgets::icon;
 
 fn end_label(deadline: Option<i64>) -> String {
     let now = Local::now();
@@ -37,11 +36,26 @@ impl Panel {
             .settings
             .protection
             .block(self.state.supply, plan);
-        let recovery = self.state.release_pending || self.state.needs_lid_restore();
-        let has_detail = recovery || has_tasks || guard.is_some() || plan.lid;
+        let power_detail = if self.state.release_pending {
+            Some((tr::pending(), colors.warning))
+        } else if self.state.needs_lid_restore() {
+            Some((tr::lid_pending(), colors.warning))
+        } else if has_tasks {
+            None
+        } else if let Some(reason) = guard {
+            Some((reason, colors.warning))
+        } else {
+            plan.lid.then(|| (tr::lid(), colors.muted))
+        };
+        let detail_count = usize::from(has_tasks) + usize::from(power_detail.is_some());
+        let (detail_height, min_row_height) = if detail_count == 2 && viewport.height < px(308.) {
+            (28., 28.)
+        } else {
+            (34., 33.)
+        };
         let compact = viewport.width < px(410.);
-        let available = viewport.height - px(if has_detail { 111. } else { 77. });
-        let row_height = ((available - px(68.)) / 3.).clamp(px(33.), px(45.));
+        let available = viewport.height - px(77. + detail_height * detail_count as f32);
+        let row_height = ((available - px(68.)) / 3.).clamp(px(min_row_height), px(45.));
         let height = (available - row_height * 3.).clamp(px(64.), px(124.));
         let title = tr::keep_awake();
         let hint = if has_tasks
@@ -52,12 +66,7 @@ impl Panel {
         } else {
             summary(manual, self.state.manual_end)
         };
-        let status = format!(
-            "status-{active}-{}-{}",
-            manual.generation,
-            manual.remaining.is_some()
-        );
-        let action = colors
+        let toggle = colors
             .action(
                 "toggle",
                 format!("{title} · {hint}"),
@@ -66,6 +75,8 @@ impl Panel {
                     panel.send(request.clone());
                 },
             )
+            .justify_center();
+        let hero = row()
             .justify_between()
             .px(px(8.))
             .h(height)
@@ -81,8 +92,9 @@ impl Panel {
                             .font_weight(FontWeight::BOLD)
                             .child(title),
                     )
-                    .child(motion::reveal(
+                    .child(
                         div()
+                            .debug_selector(|| "home-status".into())
                             .text_size(px(if compact { 13. } else { 15. }))
                             .line_height(px(19.))
                             .text_color(if has_tasks && guard.is_some() {
@@ -92,10 +104,9 @@ impl Panel {
                             })
                             .truncate()
                             .child(hint),
-                        status,
-                        (0., 4.),
-                    )),
-            );
+                    ),
+            )
+            .child(colors.toggle(toggle, active, true));
         let display = if plan.display {
             tr::display_on()
         } else {
@@ -103,7 +114,7 @@ impl Panel {
         };
         let mut body = column()
             .gap_0()
-            .child(colors.toggle(action, active, true))
+            .child(hero)
             .child(div().h(px(1.)).my(px(6.)).bg(colors.line))
             .child(self.preference_row(
                 colors,
@@ -120,65 +131,40 @@ impl Panel {
                 row_height,
                 cx,
             ));
-        let extra = if recovery {
-            Some((
-                Page::Power,
-                if self.state.release_pending {
-                    tr::pending()
-                } else {
-                    tr::lid_pending()
-                }
-                .to_owned(),
-            ))
-        } else if has_tasks {
-            Some((Page::Tasks, tr::other_running(self.state.tasks.len())))
-        } else if let Some(reason) = guard {
-            Some((Page::Power, reason.to_string()))
-        } else if plan.lid {
-            Some((Page::Power, tr::lid().into()))
-        } else {
-            None
-        };
-        if let Some((target, text)) = extra {
-            let color = if recovery || (!has_tasks && guard.is_some()) {
-                colors.warning
+        let tasks = has_tasks.then(|| {
+            (
+                Page::Tasks,
+                tr::other_running(self.state.tasks.len()),
+                colors.muted,
+            )
+        });
+        let power = power_detail.map(|(label, color)| (Page::Power, label.to_owned(), color));
+        for (target, text, color) in tasks.into_iter().chain(power) {
+            let (id, symbol) = if target == Page::Tasks {
+                ("task-detail", Icon::Tasks)
             } else {
-                colors.muted
+                ("power-detail", Icon::Power)
             };
             let detail = colors
-                .action(
-                    "status-detail",
-                    text.clone(),
-                    cx,
-                    move |panel, window, cx| panel.navigate(target, window, cx),
-                )
-                .h(px(34.))
+                .action(id, text.clone(), cx, move |panel, window, cx| {
+                    panel.navigate(target, window, cx)
+                })
+                .h(px(detail_height))
                 .px(px(8.))
                 .text_color(color)
                 .text_size(px(13.))
-                .child(icon(
-                    if target == Page::Tasks {
-                        "layers"
-                    } else {
-                        "laptop"
-                    },
-                    color,
-                ))
-                .child(full_label("detail-text", text).flex_1().min_w_0());
+                .child(symbol.view(color))
+                .child(full_label(format!("{id}-text"), text).flex_1().min_w_0());
             let detail = motion::respond(
                 detail,
                 colors,
                 motion::Target::Control,
                 move |row, feedback| {
-                    row.child(icon("chevron-right", feedback.ink(colors)))
+                    row.child(Icon::Next.view(feedback.ink(colors)))
                         .opacity(1. - 0.2 * feedback.press)
                 },
             );
-            body = body.child(motion::reveal(
-                column().child(detail),
-                "detail-in",
-                (0., 5.),
-            ));
+            body = body.child(detail);
         }
         body
     }
@@ -197,37 +183,36 @@ impl Panel {
             Popup::Scenes => ("scene", tr::profiles()),
             _ => unreachable!(),
         };
-        let element = colors
-            .action(
-                id,
-                format!("{label} · {value}"),
-                cx,
-                move |panel, window, cx| panel.show(popup, window, cx),
-            )
+        let picker = colors.picker(
+            colors
+                .action(
+                    id,
+                    format!("{label} · {value}"),
+                    cx,
+                    move |panel, window, cx| panel.show(popup, window, cx),
+                )
+                .h(height)
+                .text_size(px(16.)),
+            div()
+                .debug_selector(move || format!("{id}-value"))
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(value),
+            self.popup == Some(popup),
+        );
+        row()
             .h(height)
-            .px(px(8.))
-            .text_size(px(16.))
+            .justify_between()
             .child(
                 div()
-                    .flex_1()
                     .flex_shrink_0()
                     .min_w(px(80.))
+                    .text_size(px(16.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(label),
-            );
-        colors.picker(
-            element,
-            motion::reveal(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(value.clone()),
-                format!("{id}-{value}"),
-                (0., 3.),
-            ),
-            self.popup == Some(popup),
-        )
+            )
+            .child(picker)
     }
 
     fn time_editor(&self, colors: Palette, cx: &Context<Self>) -> Div {

@@ -1,5 +1,5 @@
 use super::*;
-use gpui::{FontWeight, WindowControlArea, div, rgb, svg};
+use gpui::{FontWeight, WindowControlArea, div};
 use gpui_component::scroll::ScrollableElement;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Graphics::Dwm::{
@@ -22,14 +22,6 @@ pub(super) fn use_custom_border(window: &Window) {
     }
 }
 
-fn mark(colors: Palette) -> impl IntoElement {
-    svg()
-        .w(px(26.))
-        .h(px(32.))
-        .text_color(colors.accent)
-        .data(include_bytes!("../../assets/mark.svg"))
-}
-
 impl Panel {
     fn title_bar(&self, colors: Palette, window: &Window, cx: &Context<Self>) -> Div {
         let maximized = window.is_maximized();
@@ -41,7 +33,7 @@ impl Panel {
             .gap_0()
             .pl(px(if home { 20. } else { 10. }))
             .when(!home, |bar| {
-                bar.child(colors.glyph("back", "arrow-left", tr::back(), cx, Self::back))
+                bar.child(colors.glyph("back", Icon::Back, tr::back(), cx, Self::back))
             })
             .child(
                 row()
@@ -50,7 +42,7 @@ impl Panel {
                     .h_full()
                     .gap(px(6.))
                     .window_control_area(WindowControlArea::Drag)
-                    .when(home, |area| area.child(mark(colors)))
+                    .when(home, |area| area.child(icons::mark()))
                     .child(
                         div()
                             .truncate()
@@ -77,23 +69,24 @@ impl Panel {
                     move |button, feedback| {
                         button
                             .bg(feedback.fill(colors.subtle, colors.pressed))
-                            .child(
-                                svg()
-                                    .size(px(21.))
-                                    .path("icons/ellipsis.svg")
-                                    .text_color(feedback.ink(colors)),
-                            )
+                            .child(Icon::More.view(feedback.ink(colors)))
                     },
                 ))
             });
-        for (area, name, label) in [
-            (WindowControlArea::Min, "window-minimize", tr::minimize()),
+        for (area, id, symbol, label) in [
+            (
+                WindowControlArea::Min,
+                "window-minimize",
+                Icon::Minimize,
+                tr::minimize(),
+            ),
             (
                 WindowControlArea::Max,
+                "window-maximize",
                 if maximized {
-                    "window-restore"
+                    Icon::Restore
                 } else {
-                    "window-maximize"
+                    Icon::Maximize
                 },
                 if maximized {
                     tr::restore()
@@ -101,15 +94,23 @@ impl Panel {
                     tr::maximize()
                 },
             ),
-            (WindowControlArea::Close, "window-close", tr::close()),
+            (
+                WindowControlArea::Close,
+                "window-close",
+                Icon::Close,
+                tr::close(),
+            ),
         ] {
             let element = row()
-                .id(if name == "window-restore" {
-                    "window-maximize"
-                } else {
-                    name
+                .id(id)
+                .debug_selector(|| {
+                    if symbol == Icon::Restore {
+                        "window-restore"
+                    } else {
+                        id
+                    }
+                    .into()
                 })
-                .debug_selector(|| name.into())
                 .h_full()
                 .w(px(39.))
                 .justify_center()
@@ -119,10 +120,10 @@ impl Panel {
                 .tab_index(0)
                 .on_click(move |event, window, _| {
                     if matches!(event, gpui::ClickEvent::Keyboard(_)) {
-                        match name {
-                            "window-minimize" => window.minimize_window(),
-                            "window-close" => window.remove_window(),
-                            "window-restore" => {
+                        match area {
+                            WindowControlArea::Min => window.minimize_window(),
+                            WindowControlArea::Close => window.remove_window(),
+                            WindowControlArea::Max if maximized => {
                                 if let Ok(handle) = HasWindowHandle::window_handle(window)
                                     && let RawWindowHandle::Win32(handle) = handle.as_raw()
                                 {
@@ -149,23 +150,16 @@ impl Panel {
                 motion::Target::Control,
                 move |button, feedback| {
                     let ink = if active { colors.text } else { colors.muted };
-                    let (fill, ink) = if name == "window-close" {
+                    let (fill, ink) = if symbol == Icon::Close {
                         let amount = feedback.hover.max(feedback.press);
                         (
-                            rgb(0xb93922)
-                                .blend(rgb(0).alpha(0.14 * feedback.press))
-                                .alpha(amount),
-                            ink.blend(rgb(0xffffff).alpha(amount)),
+                            colors.danger_button(0., feedback.press).alpha(amount),
+                            ink.blend(colors.on_danger.alpha(amount)),
                         )
                     } else {
                         (feedback.fill(colors.subtle, colors.pressed), ink)
                     };
-                    button.bg(fill).child(
-                        svg()
-                            .size(px(12.))
-                            .path(format!("icons/{name}.svg"))
-                            .text_color(ink),
-                    )
+                    button.bg(fill).child(symbol.view(ink))
                 },
             ));
         }
@@ -224,6 +218,12 @@ impl Render for Panel {
             })
             .gap(px(12.))
             .child(self.content(colors, viewport, cx));
+        let body = if home {
+            body.into_any_element()
+        } else {
+            let offset = if self.backwards { -10. } else { 12. };
+            motion::reveal(body, route.clone(), (offset, 0.)).into_any_element()
+        };
         column()
             .id("caffeine")
             .track_focus(&self.focus)
@@ -312,18 +312,8 @@ impl Render for Panel {
                     .when(show_scrollbar, |area| {
                         area.vertical_scrollbar(&self.content_scroll)
                     })
-                    .child(motion::reveal(
-                        body,
-                        route,
-                        if self.backwards {
-                            (-10., 0.)
-                        } else if home {
-                            (0., 5.)
-                        } else {
-                            (12., 0.)
-                        },
-                    )),
+                    .child(body),
             )
-            .children(self.menu_overlay(colors, window, cx))
+            .children(self.menu_overlays(colors, window, cx))
     }
 }

@@ -5,7 +5,7 @@ use windows_sys::{
         Foundation::{HINSTANCE, HWND},
         UI::{
             Shell::{
-                NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE,
+                NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_USER, NIM_ADD, NIM_DELETE,
                 NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW,
             },
             WindowsAndMessaging::{
@@ -17,13 +17,11 @@ use windows_sys::{
     core::PCWSTR,
 };
 
-use crate::{i18n as tr, ipc::Snapshot};
+use crate::{i18n as tr, icons, ipc::Snapshot};
 
 pub(crate) const CALLBACK_MESSAGE: u32 = WM_APP + 1;
 pub(crate) const RETRY_TIMER: usize = 2;
 const TRAY_ID: u32 = 1;
-const ICON_ACTIVE: u16 = 1;
-const ICON_INACTIVE: u16 = 2;
 
 pub(crate) struct Tray {
     data: NOTIFYICONDATAW,
@@ -42,8 +40,8 @@ impl Tray {
                 uCallbackMessage: CALLBACK_MESSAGE,
                 ..unsafe { zeroed() }
             },
-            active_icon: load_icon(hinstance, ICON_ACTIVE)?,
-            inactive_icon: load_icon(hinstance, ICON_INACTIVE)?,
+            active_icon: load_icon(hinstance, icons::APP)?,
+            inactive_icon: load_icon(hinstance, icons::INACTIVE)?,
             registered: false,
         })
     }
@@ -93,7 +91,8 @@ impl Tray {
     pub(crate) fn notify(&self, message: &str) {
         let mut data = self.data;
         data.uFlags = NIF_INFO;
-        data.dwInfoFlags = NIIF_INFO;
+        data.dwInfoFlags = NIIF_USER;
+        data.hBalloonIcon = self.active_icon;
         for (slot, value) in data.szInfoTitle.iter_mut().zip("Caffeine".encode_utf16()) {
             *slot = value;
         }

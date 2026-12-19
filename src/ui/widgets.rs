@@ -1,6 +1,5 @@
 use gpui::{
-    App, Context, Div, Entity, FontWeight, Rgba, SharedString, Stateful, Window, div, prelude::*,
-    px, svg,
+    App, Context, Div, Entity, FontWeight, SharedString, Stateful, Window, div, prelude::*, px,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::tooltip::Tooltip;
@@ -10,7 +9,7 @@ use std::{
 };
 
 use super::{
-    Page, Panel,
+    Icon, Page, Panel,
     motion::{self, Target},
     theme::Palette,
     tr,
@@ -81,14 +80,6 @@ pub(super) fn full_label(
         .truncate()
         .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
         .child(text)
-}
-
-pub(super) fn icon(name: &str, color: Rgba) -> impl IntoElement {
-    svg()
-        .path(format!("icons/{name}.svg"))
-        .size(px(17.))
-        .flex_shrink_0()
-        .text_color(color)
 }
 
 pub(super) struct Field(Entity<InputState>, fn() -> &'static str);
@@ -288,11 +279,14 @@ impl Palette {
     }
 
     pub fn toggle(self, element: Stateful<Div>, selected: bool, large: bool) -> impl IntoElement {
-        let element = element.role(gpui::Role::Switch).aria_toggled(if selected {
-            gpui::Toggled::True
-        } else {
-            gpui::Toggled::False
-        });
+        let element = element
+            .role(gpui::Role::Switch)
+            .aria_toggled(if selected {
+                gpui::Toggled::True
+            } else {
+                gpui::Toggled::False
+            })
+            .flex_shrink_0();
         motion::respond(element, self, Target::Trailing, move |row, feedback| {
             row.child(motion::toggle(self, selected, large, feedback))
         })
@@ -334,7 +328,7 @@ impl Palette {
     pub fn glyph(
         self,
         id: impl Into<SharedString>,
-        symbol: &'static str,
+        symbol: Icon,
         label: impl Into<SharedString>,
         cx: &Context<Panel>,
         action: impl Fn(&mut Panel, &mut Window, &mut Context<Panel>) + 'static,
@@ -348,7 +342,7 @@ impl Palette {
         motion::respond(element, self, Target::Control, move |button, feedback| {
             button
                 .bg(feedback.fill(self.subtle, self.pressed))
-                .child(icon(symbol, feedback.ink(self)))
+                .child(symbol.view(feedback.ink(self)))
         })
     }
 
@@ -386,8 +380,32 @@ impl Palette {
         action: impl Fn(&mut Panel, &mut Window, &mut Context<Panel>) + 'static,
     ) -> impl IntoElement {
         let label = label.into();
+        self.button_style(self.action(id, label.clone(), cx, action), label, primary)
+    }
+
+    pub fn add_button(
+        self,
+        id: &'static str,
+        label: &'static str,
+        primary: bool,
+        cx: &Context<Panel>,
+        action: impl Fn(&mut Panel, &mut Window, &mut Context<Panel>) + 'static,
+    ) -> impl IntoElement {
+        let ink = if primary { self.on_accent } else { self.text };
         let element = self
-            .action(id, label.clone(), cx, action)
+            .action(id, label, cx, action)
+            .gap(px(5.))
+            .child(Icon::Add.view(ink));
+        self.button_style(element, label.into(), primary)
+    }
+
+    fn button_style(
+        self,
+        element: Stateful<Div>,
+        label: SharedString,
+        primary: bool,
+    ) -> impl IntoElement {
+        let element = element
             .max_w_full()
             .h(px(34.))
             .px(px(11.))
@@ -402,10 +420,7 @@ impl Palette {
         motion::respond(element, self, target, move |button, feedback| {
             if primary {
                 button
-                    .bg(self
-                        .accent
-                        .blend(gpui::rgb(0xffffff).alpha(0.07 * feedback.hover))
-                        .blend(gpui::rgb(0).alpha(0.14 * feedback.press)))
+                    .bg(self.primary_button(feedback.hover, feedback.press))
                     .text_color(self.on_accent)
             } else {
                 button.bg(feedback.fill(self.subtle, self.pressed))
@@ -522,13 +537,13 @@ impl Palette {
         cx: &Context<Panel>,
         action: impl Fn(&mut Panel, &mut Window, &mut Context<Panel>) + 'static,
     ) -> impl IntoElement {
-        let element = self
-            .action(id, label, cx, action)
+        let control = self.action(id, label, cx, action).justify_center();
+        row()
             .justify_between()
             .min_h(px(36.))
             .py(px(6.))
             .px(px(4.))
-            .child(div().flex_1().min_w_0().child(label));
-        self.toggle(element, selected, false)
+            .child(div().flex_1().min_w_0().child(label))
+            .child(self.toggle(control, selected, false))
     }
 }
