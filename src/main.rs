@@ -26,9 +26,10 @@ use windows_sys::{
             WindowsAndMessaging::{
                 AppendMenuW, CREATESTRUCTW, CheckMenuItem, CreatePopupMenu, CreateWindowExW,
                 DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW, GWLP_USERDATA,
-                GetCursorPos, GetMessageW, GetWindowLongPtrW, HMENU, KillTimer, LoadIconW,
-                MF_CHECKED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, PostMessageW,
-                PostQuitMessage, RegisterClassW, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
+                GetCursorPos, GetMessageW, GetSystemMetrics, GetWindowLongPtrW, HICON, HMENU,
+                IMAGE_ICON, KillTimer, LR_SHARED, LoadImageW, MF_CHECKED, MF_POPUP, MF_SEPARATOR,
+                MF_STRING, MF_UNCHECKED, PostMessageW, PostQuitMessage, RegisterClassW,
+                SM_CXSMICON, SM_CYSMICON, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
                 TPM_NONOTIFY, TPM_RETURNCMD, TrackPopupMenu, TranslateMessage, WM_APP, WM_CLOSE,
                 WM_COMMAND, WM_DESTROY, WM_LBUTTONUP, WM_NCCREATE, WM_NULL, WM_RBUTTONUP, WM_TIMER,
                 WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
@@ -41,8 +42,9 @@ use windows_sys::{
 const CALLBACK_MESSAGE: u32 = WM_APP + 1;
 const TRAY_ID: u32 = 1;
 const TIMER_ID: usize = 1;
+const ICON_ACTIVE: u16 = 1;
+const ICON_INACTIVE: u16 = 2;
 
-const MENU_TOGGLE: u32 = 100;
 const MENU_INFINITE: u32 = 101;
 const MENU_TIMED_30: u32 = 102;
 const MENU_TIMED_60: u32 = 103;
@@ -456,6 +458,8 @@ fn apply_scheme(scheme: Guid) -> Result<(), String> {
 struct App {
     hwnd: HWND,
     tray: NOTIFYICONDATAW,
+    active_icon: HICON,
+    inactive_icon: HICON,
     config: Config,
     lid: LidSleepBlocker,
     active: bool,
@@ -466,13 +470,15 @@ struct App {
 }
 
 impl App {
-    fn new() -> Self {
+    fn new(hinstance: HINSTANCE) -> Result<Self, String> {
         let config = Config::new();
         let (last_mode, remaining) = config.load();
         let lid = LidSleepBlocker::new(config.path.with_file_name("lid-settings-backup.txt"));
-        Self {
+        Ok(Self {
             hwnd: null_mut(),
             tray: unsafe { zeroed() },
+            active_icon: load_tray_icon(hinstance, ICON_ACTIVE)?,
+            inactive_icon: load_tray_icon(hinstance, ICON_INACTIVE)?,
             config,
             lid,
             active: false,
@@ -480,12 +486,17 @@ impl App {
             last_mode,
             remaining,
             shutting_down: false,
-        }
+        })
     }
 
-    fn initialize(&mut self, hwnd: HWND, hinstance: HINSTANCE) -> Result<(), String> {
+    fn initialize(&mut self, hwnd: HWND) -> Result<(), String> {
         self.hwnd = hwnd;
-        self.tray = tray_data(hwnd, load_icon(hinstance), "Caffeine - 未激活");
+        self.tray.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
+        self.tray.hWnd = hwnd;
+        self.tray.uID = TRAY_ID;
+        self.tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+        self.tray.uCallbackMessage = CALLBACK_MESSAGE;
+        self.sync_tray_state();
         let added = unsafe { Shell_NotifyIconW(NIM_ADD, &self.tray) };
         if added == 0 {
             return Err("failed to create tray icon".to_string());
@@ -514,8 +525,6 @@ impl App {
             return;
         }
         unsafe {
-            append_string(menu, MENU_TOGGLE, "开启/关闭");
-            append_separator(menu);
             append_checked(
                 menu,
                 MENU_INFINITE,
@@ -583,13 +592,6 @@ impl App {
 
     fn handle_command(&mut self, command: u32) {
         match command {
-            MENU_TOGGLE => {
-                if self.active {
-                    self.deactivate();
-                } else {
-                    self.activate_last_mode();
-                }
-            }
             MENU_INFINITE => self.set_mode(Mode::Infinite),
             MENU_TIMED_30 => self.set_mode(Mode::Timed30),
             MENU_TIMED_60 => self.set_mode(Mode::Timed60),
@@ -735,20 +737,28 @@ impl App {
         self.config.save(self.last_mode, self.remaining);
     }
 
-    fn update_tray(&mut self) {
-        let title = if let Some(remaining) = self.remaining.filter(|value| *value > 0) {
+    fn sync_tray_state(&mut self) {
+        self.tray.hIcon = if self.active {
+            self.active_icon
+        } else {
+            self.inactive_icon
+        };
+        let title = if !self.active {
+            "Caffeine - 未激活".to_string()
+        } else if let Some(remaining) = self.remaining {
             format!(
                 "Caffeine - 剩余 {:02}:{:02}",
                 remaining / 60,
                 remaining % 60
             )
-        } else if self.active {
-            "Caffeine - 活跃中".to_string()
         } else {
-            "Caffeine - 未激活".to_string()
+            "Caffeine - 活跃中".to_string()
         };
-        self.tray.hIcon = load_icon(unsafe { GetModuleHandleW(null()) });
         set_tip(&mut self.tray.szTip, &title);
+    }
+
+    fn update_tray(&mut self) {
+        self.sync_tray_state();
         unsafe {
             Shell_NotifyIconW(NIM_MODIFY, &self.tray);
         }
@@ -782,31 +792,22 @@ fn append_submenu(menu: HMENU, submenu: HMENU, text: &str) {
     }
 }
 
-fn load_icon(hinstance: HINSTANCE) -> windows_sys::Win32::UI::WindowsAndMessaging::HICON {
-    unsafe {
-        let icon = LoadIconW(hinstance, 1 as PCWSTR);
-        if icon.is_null() {
-            LoadIconW(null_mut(), 32512 as PCWSTR)
-        } else {
-            icon
-        }
+fn load_tray_icon(hinstance: HINSTANCE, resource: u16) -> Result<HICON, String> {
+    let icon = unsafe {
+        LoadImageW(
+            hinstance,
+            resource as PCWSTR,
+            IMAGE_ICON,
+            GetSystemMetrics(SM_CXSMICON),
+            GetSystemMetrics(SM_CYSMICON),
+            LR_SHARED,
+        )
+    };
+    if icon.is_null() {
+        Err(format!("failed to load tray icon {resource}"))
+    } else {
+        Ok(icon)
     }
-}
-
-fn tray_data(
-    hwnd: HWND,
-    icon: windows_sys::Win32::UI::WindowsAndMessaging::HICON,
-    tip: &str,
-) -> NOTIFYICONDATAW {
-    let mut data: NOTIFYICONDATAW = unsafe { zeroed() };
-    data.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
-    data.hWnd = hwnd;
-    data.uID = TRAY_ID;
-    data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
-    data.uCallbackMessage = CALLBACK_MESSAGE;
-    data.hIcon = icon;
-    set_tip(&mut data.szTip, tip);
-    data
 }
 
 fn set_tip(target: &mut [u16; 128], value: &str) {
@@ -971,10 +972,10 @@ fn run() -> Result<(), String> {
         return Err("failed to get module handle".to_string());
     }
     let class_name = wide("CaffeineRustTrayWindow");
-    let mut app = Box::new(App::new());
+    let mut app = Box::new(App::new(hinstance)?);
     let app_ptr = &mut *app as *mut App;
     let hwnd = create_window(&class_name, hinstance, app_ptr)?;
-    app.initialize(hwnd, hinstance)?;
+    app.initialize(hwnd)?;
 
     unsafe {
         let mut message = zeroed();
@@ -1000,6 +1001,23 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_icon_and_tip_follow_activation_with_saved_time() {
+        let mut app = App::new(unsafe { GetModuleHandleW(null()) }).unwrap();
+        assert_ne!(app.active_icon, app.inactive_icon);
+        app.remaining = Some(125);
+        for (active, icon, title) in [
+            (false, app.inactive_icon, "Caffeine - 未激活"),
+            (true, app.active_icon, "Caffeine - 剩余 02:05"),
+            (false, app.inactive_icon, "Caffeine - 未激活"),
+        ] {
+            app.active = active;
+            app.sync_tray_state();
+            assert_eq!(app.tray.hIcon, icon);
+            assert!(app.tray.szTip.starts_with(&wide(title)));
+        }
+    }
 
     #[test]
     fn mode_names_round_trip() {
