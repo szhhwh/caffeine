@@ -10,30 +10,39 @@ Use the Start menu or desktop shortcut after installation. The portable executab
 
 | Action | Result |
 | --- | --- |
-| Use the **Keep awake** switch or left-click the tray icon | Start, pause or resume the manual session |
-| Choose **Duration** or **Display** | Configure a manual session. The switch stays off when idle |
-| Open **···** in the title bar | Access presets, linked apps, sessions, automation, power and preferences, or quit |
-| Middle-click the tray icon | Add 15 minutes to the running manual timer |
-| Right-click the tray icon | Open the control center, start a timer or pinned preset, or change settings |
+| Use the **Keep awake** switch or left-click the tray icon | Start, pause or resume |
+| Change the duration or display setting from Home or the tray | Adjust just that option. The switch stays off when idle |
+| Choose a scene from **Scenes** or a pinned shortcut | Apply its settings and start immediately. Confirm first if a session is running or paused |
+| Open **···** in the title bar | Manage scenes, link an app, view sessions, configure automation, power and preferences, or quit |
+| Middle-click the tray icon | Add 15 minutes to the current timer only |
+| Right-click the tray icon | Check time left, pause, resume, end the session, change settings or open the control center |
 | Close the window | Release the UI process and keep background sessions running |
-| Choose **Quit** in the tray menu | Pause the manual session, end independent sessions and restore power settings |
+| Choose **Quit** in the tray menu | Pause Keep awake, end other sessions and restore power settings |
 
 The home screen shows the estimated end time below the switch. An extra row appears when other sessions, power restrictions or lid settings need attention. Press `Esc` to close a menu or go back one level. Use the arrow keys, `Tab` or `Shift+Tab` to move through menu items and `Enter` to select.
 
-Under **Preferences**, choose System, 简体中文 or English and select a light, dark or system theme. Built-in preset names follow the language. Names you enter stay as written. Select **Reduce motion** to disable switch, menu and page transitions. Caffeine also respects the Windows setting for disabled animations. Start at sign-in is opt-in on fresh installs.
+Under **Preferences**, choose System, 简体中文 or English and select a light, dark or system theme. Built-in scene names follow the language. Names you enter stay as written. Select **Reduce motion** to disable switch, menu and page transitions. Caffeine also respects the Windows setting for disabled animations. Start at sign-in is opt-in on fresh installs. Timer notifications apply only to the session controlled from Home and the tray.
 
-## Choosing a session
+## Duration and scenes
 
-- **Manual** sessions suit reading and meetings. Choose a quick duration or use **Custom** to enter minutes or a local 24-hour end time. A time that has passed refers to tomorrow. Pausing a countdown preserves the remaining time. A fixed end time still expires while paused. Confirming a new duration restarts a running timer or clears a paused timer and leaves the switch off. Timers and pinned presets in the tray menu start or replace the manual session directly.
-- **Link an app** suits one-off downloads, builds or renders. Search by name or PID, select a process, choose its duration and power options, then select **Start linked session**. New links default to unlimited time, allow the display to sleep and leave lid behavior to Windows. A link ends on process exit or timer expiry, whichever happens first. Another instance with the same name cannot take over.
-- **Presets** combine a duration, display behavior and lid behavior. Select the name to edit a preset or the play button to run it. The control center asks before replacing an existing manual session. Pin favorites to the tray menu. Reordering takes effect when you save. Change any rules using a preset before deleting it.
+**My settings** remembers the duration, display and lid behavior you use with the home switch or a left-click on the tray icon. Home and the tray offer the same durations. Choose **Custom** to enter minutes or a local 24-hour end time. A time that has passed refers to tomorrow.
+
+**Pause** preserves the remaining time on a countdown. A fixed end time still expires while paused. Confirming a new duration restarts a running timer or resets a paused timer without resuming it. **Add 15 min** extends this session only. Choose **End session** in the tray menu or under **Duration** to clear the session.
+
+**Scenes** temporarily apply a duration, display and lid behavior together. For example, if you start **Overnight download** and then choose 30 minutes, the display can still sleep and the scene reads **Custom**. These changes leave the saved scene and your usual settings intact. Pausing or quitting preserves progress. Ending the session or letting it expire restores your original settings, even after several scene changes.
+
+Under **Manage scenes**, select a name to edit or press play to start. Pin favorites to the tray menu. Reordering takes effect when you save. Editing a saved scene leaves a running session unchanged. Update any rules that use a scene before deleting it.
+
+## Linked apps and automation
+
+- **Link an app** suits one-off downloads, builds or renders. Search by name or PID, select a process, choose its duration and power options, then select **Link and start**. New links default to unlimited time, allow the display to sleep and leave lid behavior to Windows. A link ends on process exit or timer expiry, whichever happens first. Another instance with the same name cannot take over.
 - **Automation** can respond to external power, multiple displays, a process name or a local time range. Add a power requirement if needed. A name-based rule ends when the last matching process exits. Overnight schedules use the start day for weekday checks. Enabled rules are evaluated on save and at background startup.
 
-Sessions combine their power requests. The display stays on while any session requests it. **Sessions** shows the source, remaining time and combined effect. The home switch controls only the manual session. Ending one session leaves the others running. Confirming **End all** also clears the manual session. If the list changes during confirmation, review it again. After a manual stop or timer expiry, a rule waits for its next trigger.
+Linked apps and automation run independently of the home switch. The display stays on while any session requests it. **Sessions** shows the source, remaining time and combined effect. Ending one session leaves the others running. Confirming **End all** also clears paused progress. If the list changes during confirmation, review it again. After you stop a session or its timer expires, a rule waits for its next trigger.
 
 ## Power and recovery
 
-Low battery protection defaults to 20%. Enter 0 to disable it. Closed-lid sessions require external power by default. The control center asks before a change to protection settings interrupts any sessions. Resume manual work after reconnecting power. Rules are evaluated again as conditions change. Recreate any app links that ended.
+Low battery protection defaults to 20%. Enter 0 to disable it. Closed-lid sessions require external power by default. The control center asks before a change to protection settings interrupts any sessions. Resume from Home after reconnecting power. Rules are evaluated again as conditions change. Recreate any app links that ended.
 
 **Allow ventilation and end closed-lid sessions before putting the laptop in a bag.** Caffeine backs up the active power plan’s lid settings before changing them. The last closed-lid session restores them on exit. After an unexpected shutdown, Caffeine retries recovery at startup. Manual recovery is available under **Power & lid**. Hardware and system policies may override wake requests.
 

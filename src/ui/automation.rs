@@ -245,7 +245,7 @@ impl Panel {
 
     pub(super) fn tasks(&self, colors: Palette, cx: &Context<Self>) -> Div {
         let manual = &self.state.settings.manual;
-        if !manual.active && manual.remaining.is_none() && self.state.tasks.is_empty() {
+        if !manual.in_progress() && self.state.tasks.is_empty() {
             return column()
                 .gap(px(16.))
                 .child(colors.small(tr::no_sessions()))
@@ -276,7 +276,7 @@ impl Panel {
         if let Some(plan) = self.state.effective {
             list = list.child(colors.small(tr::combined(plan.behavior())));
         }
-        if manual.active || manual.remaining.is_some() {
+        if manual.in_progress() {
             let limit = manual
                 .remaining
                 .map(clock)
@@ -292,7 +292,18 @@ impl Panel {
                             .min_w_0()
                             .flex_1()
                             .gap(px(2.))
-                            .child(tr::manual())
+                            .child(full_label(
+                                "awake-label",
+                                if manual.is_scene() {
+                                    format!(
+                                        "{} · {}",
+                                        tr::keep_awake(),
+                                        self.state.settings.scene_title()
+                                    )
+                                } else {
+                                    tr::keep_awake().to_owned()
+                                },
+                            ))
                             .child(colors.small(if manual.active {
                                 manual.plan.behavior()
                             } else {
@@ -303,7 +314,7 @@ impl Panel {
                     .child(
                         colors.text_button(
                             colors
-                                .action("end-manual", tr::end_manual(), cx, move |panel, _, _| {
+                                .action("end-manual", tr::end_awake(), cx, move |panel, _, _| {
                                     panel.send(request.clone())
                                 })
                                 .child(tr::stop()),

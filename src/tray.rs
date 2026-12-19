@@ -17,7 +17,7 @@ use windows_sys::{
     core::PCWSTR,
 };
 
-use crate::{i18n as tr, ipc::Snapshot, mode::clock};
+use crate::{i18n as tr, ipc::Snapshot};
 
 pub(crate) const CALLBACK_MESSAGE: u32 = WM_APP + 1;
 pub(crate) const RETRY_TIMER: usize = 2;
@@ -123,13 +123,19 @@ impl Tray {
         let title = match state.effective {
             _ if state.release_pending => format!("Caffeine · {}", tr::pending()),
             _ if state.needs_lid_restore() => format!("Caffeine · {}", tr::lid_pending()),
+            None if !session.active && session.in_progress() => format!(
+                "Caffeine · {}\n{}",
+                session.status(),
+                state.settings.scene_title()
+            ),
             None => tr::idle().into(),
             Some(plan) => {
                 let mut title = format!("Caffeine · {}", plan.behavior());
-                if session.active
-                    && let Some(seconds) = session.remaining
-                {
-                    title.push_str(&tr::remaining(clock(seconds)));
+                if session.in_progress() {
+                    title.push_str(&format!("\n{}", session.status()));
+                    if session.is_scene() {
+                        title.push_str(&format!(" · {}", state.settings.scene_title()));
+                    }
                 }
                 if tasks != 0 {
                     title.push_str(&tr::task_count(tasks));
@@ -178,12 +184,14 @@ mod tests {
         session.settings.manual.remaining = Some(125);
         tray.sync(&session, 0);
         assert_eq!(tray.data.hIcon, tray.inactive_icon);
+        assert!(String::from_utf16_lossy(&tray.data.szTip).contains("00:02:05"));
         session.settings.manual.active = true;
         session.effective = Some(Plan::default());
         tray.sync(&session, 2);
         assert_eq!(tray.data.hIcon, tray.active_icon);
         assert!(String::from_utf16_lossy(&tray.data.szTip).contains("00:02:05"));
         assert!(String::from_utf16_lossy(&tray.data.szTip).contains("· 2"));
+        session.settings.manual.stop();
         session.effective = None;
         tray.sync(&session, 0);
         assert_eq!(tray.data.hIcon, tray.inactive_icon);

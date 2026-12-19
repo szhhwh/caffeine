@@ -29,8 +29,8 @@ use windows_sys::{
             CREATESTRUCTW, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
             FindWindowW, GWLP_USERDATA, GetMessageW, GetWindowLongPtrW, PostMessageW,
             PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SetWindowLongPtrW,
-            TranslateMessage, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_LBUTTONUP, WM_MBUTTONUP,
-            WM_NCCREATE, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+            TranslateMessage, WM_CLOSE, WM_DESTROY, WM_LBUTTONUP, WM_MBUTTONUP, WM_NCCREATE,
+            WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
         },
     },
     core::PCWSTR,
@@ -72,17 +72,12 @@ unsafe extern "system" fn window_proc(
                 WM_LBUTTONUP => (*app).toggle(),
                 WM_MBUTTONUP => (*app).extend(),
                 WM_RBUTTONUP => {
-                    if let Some(command) = menu::show(hwnd, (*app).menu_state()) {
+                    if let Some(command) = menu::show(hwnd, (*app).snapshot()) {
                         (*app).handle_command(command);
                     }
                 }
                 _ => {}
             },
-            WM_COMMAND => {
-                if let Some(command) = menu::command((wparam & 0xffff) as u32) {
-                    (*app).handle_command(command);
-                }
-            }
             WM_TIMER if wparam == app::TIMER_ID => (*app).tick(),
             WM_TIMER if wparam == tray::RETRY_TIMER => (*app).restore_tray(),
             windows_sys::Win32::UI::WindowsAndMessaging::WM_POWERBROADCAST

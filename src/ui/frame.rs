@@ -205,6 +205,12 @@ impl Render for Panel {
             self.content_scroll = gpui::ScrollHandle::new();
             self.scroll_route.clone_from(&route);
         }
+        let alert_height = px(if home { 46. } else { 64. });
+        let mut viewport = window.viewport_size();
+        let show_scrollbar = !home || error.is_some();
+        if home && error.is_some() {
+            viewport.height -= alert_height;
+        }
         let body = column()
             .w_full()
             .max_w(px(if home { 508. } else { 640. }))
@@ -212,12 +218,12 @@ impl Render for Panel {
             .px(px(if compact { 16. } else { 24. }))
             .pb(px(if home { 10. } else { 20. }))
             .pt(if home {
-                ((window.viewport_size().height - px(300.)) * 0.42).max(px(0.))
+                ((viewport.height - px(344.)) * 0.42).max(px(0.))
             } else {
                 px(8.)
             })
             .gap(px(12.))
-            .child(self.content(colors, window.viewport_size(), cx));
+            .child(self.content(colors, viewport, cx));
         column()
             .id("caffeine")
             .track_focus(&self.focus)
@@ -286,7 +292,7 @@ impl Render for Panel {
                                 .line_height(px(18.))
                                 .px(px(8.))
                                 .py(px(5.))
-                                .max_h(px(64.))
+                                .max_h(alert_height)
                                 .overflow_y_scroll()
                                 .child(text),
                         ),
@@ -303,7 +309,9 @@ impl Render for Panel {
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.content_scroll)
-                    .when(!home, |area| area.vertical_scrollbar(&self.content_scroll))
+                    .when(show_scrollbar, |area| {
+                        area.vertical_scrollbar(&self.content_scroll)
+                    })
                     .child(motion::reveal(
                         body,
                         route,

@@ -12,7 +12,7 @@ mod widgets;
 
 use crate::{
     i18n::{self as tr, Language},
-    ipc::{Client, Request, Snapshot, TimerFeed},
+    ipc::{Client, PanelTarget, Request, Snapshot, TimerFeed},
     mode::{Limit, Plan, parse_time, time_label},
     policy::Protection,
 };
@@ -42,7 +42,7 @@ pub(crate) fn run(client: Client) {
             popup::init(cx);
             gpui_component::set_locale(tr::locale());
             let ready = commands.clone();
-            let mut initial_size = size(px(440.), px(300.));
+            let mut initial_size = size(px(440.), px(344.));
             if let Some(display) = cx.primary_display() {
                 let available = display.visible_bounds().size;
                 initial_size.width = initial_size.width.min(available.width * 0.96);
@@ -106,7 +106,7 @@ impl Page {
             Self::Duration => tr::set_time(),
             Self::Link => tr::link_app(),
             Self::Tasks => tr::session_list(),
-            Self::Profiles => tr::profiles(),
+            Self::Profiles => tr::manage_profiles(),
             Self::Automation => tr::rules(),
             Self::Power => tr::power_lid(),
             Self::Settings => tr::preferences(),
@@ -238,7 +238,8 @@ impl Panel {
             while let Ok(state) = updates.recv().await {
                 if panel
                     .update_in(cx, |panel, window, cx| {
-                        if panel.state.activation != state.activation {
+                        let activated = panel.state.activation != state.activation;
+                        if activated {
                             window.activate_window();
                         }
                         if panel.state.settings.appearance != state.settings.appearance {
@@ -260,6 +261,9 @@ impl Panel {
                             panel.message = Some(tr::session_changed().into());
                         }
                         panel.state = state;
+                        if activated {
+                            panel.open_target(window, cx);
+                        }
                         if let Some((sequence, origin, destination)) = panel.pending
                             && sequence <= panel.state.processed
                         {
@@ -333,7 +337,7 @@ impl Panel {
             }
         })
         .detach();
-        Self {
+        let mut panel = Self {
             page: Page::Home,
             parents: Vec::new(),
             focus,
@@ -373,7 +377,33 @@ impl Panel {
             state: initial,
             message: None,
             field_error: None,
+        };
+        panel.open_target(window, cx);
+        panel
+    }
+
+    fn open_target(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = match self.state.target {
+            PanelTarget::Current => return,
+            PanelTarget::Duration => Page::Duration,
+            PanelTarget::Profiles => Page::Profiles,
+            PanelTarget::Tasks => Page::Tasks,
+        };
+        if self.page == page {
+            return;
         }
+        if self.profile_id.is_some()
+            || self.rules.id.is_some()
+            || self.picker.selected.is_some()
+            || self.page == Page::Duration
+            || (self.page == Page::Power
+                && self.threshold.text(cx) != self.state.settings.protection.threshold.to_string())
+        {
+            self.show(Popup::LeaveEditor(page), window, cx);
+            return;
+        }
+        self.parents.clear();
+        self.navigate(page, window, cx);
     }
 
     fn send(&mut self, command: Request) {
@@ -503,7 +533,14 @@ impl Panel {
             Page::Duration => {
                 let manual = &self.state.settings.manual;
                 self.editing_session = (manual.generation, manual.active);
-                self.editor.load(manual.plan, window, cx);
+                self.editor.load(
+                    Plan {
+                        limit: manual.current_limit(),
+                        ..manual.plan
+                    },
+                    window,
+                    cx,
+                );
                 if self.editor.timing == Timing::Unlimited {
                     self.editor.timing = Timing::Countdown;
                 }

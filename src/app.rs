@@ -3,7 +3,7 @@ use crate::{
     autostart,
     config::Config,
     i18n as tr,
-    ipc::{PanelProcess, Request, SessionSelection, Snapshot, TimerFeed},
+    ipc::{PanelProcess, PanelTarget, Request, SessionSelection, Snapshot, TimerFeed},
     menu::Command,
     policy::{PowerEvents, Supply},
     power::{self, LidSleepBlocker},
@@ -102,8 +102,11 @@ impl App {
         Ok(())
     }
 
-    pub(crate) fn menu_state(&self) -> Snapshot {
-        self.state.clone()
+    pub(crate) fn snapshot(&self) -> Snapshot {
+        let mut snapshot = self.state.clone();
+        snapshot.manual_end = snapshot.settings.manual.projected_end();
+        snapshot.tasks.clone_from(&self.engine.tasks);
+        snapshot
     }
 
     pub(crate) fn restore_tray(&mut self) {
@@ -125,6 +128,10 @@ impl App {
     }
 
     pub(crate) fn open_panel(&mut self) {
+        self.open_at(PanelTarget::Current);
+    }
+
+    fn open_at(&mut self, target: PanelTarget) {
         self.read_commands();
         if !self.panel.as_mut().is_some_and(PanelProcess::running) {
             match PanelProcess::launch(self.hwnd) {
@@ -136,16 +143,14 @@ impl App {
             }
         }
         self.state.activation = self.state.activation.wrapping_add(1);
+        self.state.target = target;
         self.state.autostart = autostart::enabled();
         self.power_changed();
     }
 
     fn publish(&self) {
         if let Some(panel) = &self.panel {
-            let mut snapshot = self.state.clone();
-            snapshot.manual_end = snapshot.settings.manual.projected_end();
-            snapshot.tasks.clone_from(&self.engine.tasks);
-            panel.publish(snapshot);
+            panel.publish(self.snapshot());
         }
     }
 
@@ -184,8 +189,7 @@ impl App {
     }
 
     pub(crate) fn toggle(&mut self) {
-        let manual = &self.state.settings.manual;
-        self.execute(Request::SetActive(!manual.active, manual.generation));
+        self.execute(Request::toggle(&self.state.settings.manual));
     }
 
     pub(crate) fn extend(&mut self) {
@@ -195,26 +199,9 @@ impl App {
     }
 
     pub(crate) fn handle_command(&mut self, command: Command) {
-        let manual = &self.state.settings.manual;
-        let plan = manual.plan;
         match command {
-            Command::Panel => self.open_panel(),
-            Command::Start(limit) => self.execute(Request::Quick(limit)),
-            Command::Profile(id) => self.execute(Request::Profile(
-                id,
-                self.state.settings.manual.generation,
-                self.state.settings.manual.active,
-            )),
-            Command::Display => self.execute(Request::SetDisplay(
-                !plan.display,
-                manual.generation,
-                manual.active,
-            )),
-            Command::Lid => {
-                self.execute(Request::SetLid(!plan.lid, manual.generation, manual.active))
-            }
-            Command::Extend => self.extend(),
-            Command::Autostart => self.execute(Request::SetAutostart(!self.state.autostart)),
+            Command::Panel(target) => self.open_at(target),
+            Command::Apply(request) => self.execute(request),
             Command::Exit => unsafe {
                 PostMessageW(self.hwnd, WM_CLOSE, 0, 0);
             },
@@ -247,7 +234,9 @@ impl App {
             return;
         }
         self.state.error = None;
+        let was_in_progress = self.state.settings.manual.in_progress();
         self.advance();
+        let expired = was_in_progress && !self.state.settings.manual.in_progress();
         self.state.supply = Supply::read();
         if self.state.release_pending
             && let Err(error) = self.release()
@@ -278,7 +267,8 @@ impl App {
             self.fail(error);
         }
         let applied = self.refresh(Some(&before));
-        let save_needed = (!edit && !transient && changed) || before != self.state.settings.manual;
+        let save_needed =
+            expired || (!edit && !transient && changed) || before != self.state.settings.manual;
         let saved = !save_needed || self.save();
         if from_panel {
             self.state.accepted = changed && (edit || (applied && saved));
@@ -322,10 +312,7 @@ impl App {
                 None
             }
             Request::DeleteProfile(id) => {
-                if settings.rules.iter().any(|rule| rule.profile == id) {
-                    return Err(tr::profile_in_use().into());
-                }
-                settings.profiles.retain(|profile| profile.id != id);
+                settings.delete_profile(id)?;
                 None
             }
             Request::SaveRule(rule) => {
@@ -355,10 +342,13 @@ impl App {
         }
         let candidate = match &request {
             Request::Bind(_, plan) => Some(*plan),
-            Request::Profile(id, ..) => Some(settings.profile(*id)?.plan),
-            Request::Quick(_) | Request::SetActive(true, _) | Request::Resume(_) => {
-                Some(settings.manual.plan)
+            Request::Profile(id, expected, ..) => {
+                if settings.profile(*id)?.plan != *expected {
+                    return Err(tr::session_changed().into());
+                }
+                Some(*expected)
             }
+            Request::SetActive(true, _) | Request::Resume(_) => Some(settings.manual.plan),
             Request::SetLid(true, ..) if settings.manual.active => Some(crate::mode::Plan {
                 lid: true,
                 ..settings.manual.plan
@@ -393,16 +383,9 @@ impl App {
             | Request::SetReduceMotion(_) => {
                 unreachable!()
             }
-            Request::SetDisplay(display, ..) => manual.plan.display = display,
-            Request::SetLid(lid, ..) => manual.plan.lid = lid,
-            Request::Quick(limit) => manual.start(crate::mode::Plan {
-                limit,
-                ..manual.plan
-            })?,
-            Request::Profile(id, ..) => {
-                let plan = settings.profile(id)?.plan;
-                settings.manual.start(plan)?;
-            }
+            Request::SetDisplay(display, ..) => manual.set_behavior(display, manual.plan.lid),
+            Request::SetLid(lid, ..) => manual.set_behavior(manual.plan.display, lid),
+            Request::Profile(id, plan, ..) => manual.start_scene(id, plan)?,
             Request::SaveProfile(..)
             | Request::DeleteProfile(_)
             | Request::SaveRule(_)
@@ -429,7 +412,7 @@ impl App {
                 settings.protection = updated;
             }
             Request::RestoreLid => {
-                manual.plan.lid = false;
+                manual.set_behavior(manual.plan.display, false);
                 self.engine.restore_lid();
                 self.lid_recovery.attempts = 0;
                 if !self.state.effective.is_some_and(|plan| plan.lid) {

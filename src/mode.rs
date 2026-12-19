@@ -65,9 +65,19 @@ fn next_deadline(minute: u16, now: DateTime<Local>) -> Result<i64, String> {
 }
 
 impl Limit {
+    pub const CHOICES: [Self; 6] = [
+        Self::Unlimited,
+        Self::Countdown(900),
+        Self::Countdown(1800),
+        Self::Countdown(3600),
+        Self::Countdown(7200),
+        Self::Countdown(14400),
+    ];
+
     pub fn label(self) -> String {
         match self {
             Self::Unlimited => tr::no_limit().into(),
+            Self::Countdown(seconds) if seconds.is_multiple_of(60) => tr::quick_label(seconds / 60),
             Self::Countdown(seconds) => clock(seconds),
             Self::Until(minute) => tr::until_time(time_label(minute)),
         }
@@ -113,11 +123,19 @@ impl Plan {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+enum Origin {
+    Default,
+    Scene { id: Option<u32>, defaults: Plan },
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Session {
     #[serde(default)]
     pub generation: u64,
     pub plan: Plan,
+    #[serde(default)]
+    origin: Option<Origin>,
     pub active: bool,
     pub remaining: Option<u64>,
     deadline: Option<i64>,
@@ -128,15 +146,92 @@ pub(crate) struct Session {
 }
 
 impl Session {
+    pub fn in_progress(&self) -> bool {
+        self.origin.is_some() || self.active || self.remaining.is_some()
+    }
+
+    pub fn defaults(&self) -> Plan {
+        match self.origin {
+            Some(Origin::Scene { defaults, .. }) => defaults,
+            _ => self.plan,
+        }
+    }
+
+    pub fn is_scene(&self) -> bool {
+        matches!(self.origin, Some(Origin::Scene { .. }))
+    }
+
+    pub fn scene_id(&self) -> Option<u32> {
+        match self.origin {
+            Some(Origin::Scene { id, .. }) => id,
+            _ => None,
+        }
+    }
+
+    pub fn detach_scene(&mut self) {
+        if let Some(Origin::Scene { id, .. }) = &mut self.origin {
+            *id = None;
+        }
+    }
+
+    pub fn start_scene(&mut self, id: u32, plan: Plan) -> Result<(), String> {
+        let defaults = self.defaults();
+        self.start(plan)?;
+        self.origin = Some(Origin::Scene {
+            id: Some(id),
+            defaults,
+        });
+        Ok(())
+    }
+
+    pub fn set_behavior(&mut self, display: bool, lid: bool) {
+        if (self.plan.display, self.plan.lid) != (display, lid) {
+            self.plan.display = display;
+            self.plan.lid = lid;
+            self.generation = self.generation.wrapping_add(1);
+        }
+    }
+
+    pub fn reset_prompt(&self, limit: Limit) -> String {
+        if self.active {
+            tr::reset_running(limit.label())
+        } else if self.in_progress() {
+            tr::reset_paused(limit.label())
+        } else {
+            tr::reset_idle(limit.label())
+        }
+    }
+
+    pub fn status(&self) -> String {
+        match (self.active, self.remaining) {
+            (true, Some(left)) => tr::remaining(clock(left)),
+            (false, Some(_)) if self.deadline.is_some() => {
+                format!("{} · {}", tr::paused(), self.current_limit().label())
+            }
+            (false, Some(left)) => tr::paused_left(clock(left)),
+            (true, None) => tr::until_paused().into(),
+            (false, None) if self.in_progress() => tr::paused().into(),
+            (false, None) => tr::off().into(),
+        }
+    }
+
+    pub fn current_limit(&self) -> Limit {
+        self.deadline
+            .and_then(|end| Local.timestamp_opt(end, 0).single())
+            .map(|time| Limit::Until(minute_now(time)))
+            .unwrap_or(self.plan.limit)
+    }
+
     pub fn projected_end(&self) -> Option<i64> {
+        if self.deadline.is_some() {
+            return self.deadline;
+        }
         if !self.active {
             return None;
         }
-        self.deadline.or_else(|| {
-            Local::now()
-                .timestamp()
-                .checked_add_unsigned(self.remaining?)
-        })
+        Local::now()
+            .timestamp()
+            .checked_add_unsigned(self.remaining?)
     }
 
     pub fn change_limit(
@@ -149,13 +244,16 @@ impl Session {
             return Err(tr::session_changed().into());
         }
         limit.validate()?;
-        if active {
-            self.start(Plan { limit, ..self.plan })
+        if self.in_progress() {
+            self.start(Plan { limit, ..self.plan })?;
+            if !active {
+                self.pause();
+            }
         } else {
             self.stop();
             self.plan.limit = limit;
-            Ok(())
         }
+        Ok(())
     }
 
     pub fn start(&mut self, plan: Plan) -> Result<(), String> {
@@ -168,6 +266,7 @@ impl Session {
         *self = Self {
             generation: self.generation.wrapping_add(1),
             plan,
+            origin: Some(self.origin.unwrap_or(Origin::Default)),
             active: true,
             remaining: match plan.limit {
                 Limit::Countdown(seconds) => Some(seconds),
@@ -199,13 +298,10 @@ impl Session {
     }
 
     pub fn resume_saved(&mut self, generation: u64) -> Result<(), String> {
-        if self.generation != generation || self.remaining.is_none() {
+        if self.generation != generation || !self.in_progress() || self.active {
             return Err(tr::expired().into());
         }
-        if !self.active {
-            self.resume()?;
-        }
-        Ok(())
+        self.resume()
     }
 
     pub fn pause(&mut self) {
@@ -222,7 +318,7 @@ impl Session {
     pub fn stop(&mut self) {
         *self = Self {
             generation: self.generation.wrapping_add(1),
-            plan: self.plan,
+            plan: self.defaults(),
             ..Self::default()
         };
     }
@@ -234,12 +330,11 @@ impl Session {
         let extended = seconds.checked_add(900).ok_or_else(tr::duration_overflow)?;
         if let Some(deadline) = self.deadline {
             let end = deadline.checked_add(900).ok_or_else(tr::date_range)?;
-            let time = Local
+            Local
                 .timestamp_opt(end, 0)
                 .single()
                 .ok_or_else(tr::date_range)?;
             self.deadline = Some(end);
-            self.plan.limit = Limit::Until(minute_now(time));
         }
         self.remaining = Some(extended);
         self.generation = self.generation.wrapping_add(1);
@@ -364,6 +459,78 @@ mod tests {
         assert!(!session.active);
         session.resume_saved(session.generation).unwrap();
         assert!(session.active);
+    }
+
+    #[test]
+    fn a_scene_keeps_its_original_defaults_across_changes_switches_and_expiry() {
+        let mut session = Session::default();
+        session
+            .change_limit(Limit::Countdown(1800), 0, false)
+            .unwrap();
+        let defaults = session.plan;
+        session.resume().unwrap();
+        let scene = Plan {
+            display: false,
+            lid: true,
+            limit: Limit::Countdown(3600),
+        };
+        session.start_scene(7, scene).unwrap();
+        session.set_behavior(true, false);
+        session
+            .change_limit(Limit::Countdown(900), session.generation, true)
+            .unwrap();
+        assert_eq!(session.defaults(), defaults);
+        assert_eq!(session.scene_id(), Some(7));
+        session.start_scene(8, scene).unwrap();
+        assert_eq!(session.defaults(), defaults);
+        session.advance(session.last_tick.unwrap() + Duration::from_secs(3600), None);
+        assert!(!session.in_progress());
+        assert_eq!(session.plan, defaults);
+        session.resume().unwrap();
+        assert_eq!(session.remaining, Some(1800));
+        assert_eq!(session.scene_id(), None);
+    }
+
+    #[test]
+    fn a_paused_unlimited_scene_can_be_resumed_reset_and_ended() {
+        let mut session = Session::default();
+        session.set_behavior(false, false);
+        let defaults = session.plan;
+        session.start_scene(2, Plan::default()).unwrap();
+        session.pause();
+        assert!(session.in_progress() && !session.active && session.remaining.is_none());
+        session.resume_saved(session.generation).unwrap();
+        assert!(session.active);
+        session.pause();
+        session
+            .change_limit(Limit::Countdown(900), session.generation, false)
+            .unwrap();
+        assert!(!session.active);
+        assert_eq!(session.remaining, Some(900));
+        assert_eq!(session.scene_id(), Some(2));
+        session.stop();
+        assert_eq!(session.plan, defaults);
+        assert!(!session.in_progress());
+    }
+
+    #[test]
+    fn extending_a_deadline_moves_only_this_run() {
+        let mut session = Session::default();
+        let scene = Plan {
+            limit: Limit::Until(720),
+            ..Plan::default()
+        };
+        session.start_scene(2, scene).unwrap();
+        let deadline = session.projected_end().unwrap();
+        session.extend().unwrap();
+        assert_eq!(session.plan, scene);
+        assert_eq!(session.current_limit(), Limit::Until(735));
+        assert_eq!(session.projected_end(), Some(deadline + 900));
+        session.pause();
+        assert_eq!(session.projected_end(), Some(deadline + 900));
+        session.advance(Instant::now(), Some(deadline + 900));
+        assert_eq!(session.plan, Plan::default());
+        assert!(!session.in_progress());
     }
 
     #[test]

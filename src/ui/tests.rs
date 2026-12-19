@@ -604,7 +604,7 @@ fn confirmations_and_draft_changes(cx: &mut TestAppContext) {
         view.simulate_resize(size(px(360.), px(280.)));
         view.run_until_parked();
         draw(view, 200);
-        snapshot.error = Some("请检查预设名称。\nPlease check the preset name.\n".repeat(8));
+        snapshot.error = Some("请检查场景名称。\nPlease check the scene name.\n".repeat(8));
         publish_state(&publish, &snapshot, view);
         let error = view.debug_bounds("panel-error").unwrap();
         assert!(
@@ -657,6 +657,100 @@ fn confirmations_and_draft_changes(cx: &mut TestAppContext) {
         view.simulate_keystrokes("escape");
         panel.update(view, |panel, _| assert_eq!(panel.page, Page::Tasks));
     }
+}
+
+#[gpui::test]
+fn home_scene_picker_and_tray_destinations(cx: &mut TestAppContext) {
+    let _guard = PANEL_TEST.lock().unwrap();
+    cx.update(gpui_component::init);
+    cx.update(popup::init);
+    let (commands, requests) = async_channel::bounded(32);
+    let (publish, updates) = async_channel::bounded(1);
+    let mut snapshot = Snapshot {
+        target: PanelTarget::Duration,
+        ..Snapshot::default()
+    };
+    snapshot.settings.reduce_motion = true;
+    let mut entity = None;
+    let (_, view) = cx.add_window_view(|window, cx| {
+        let panel = cx.new(|cx| Panel::new(snapshot.clone(), commands, updates, window, cx));
+        entity = Some(panel.clone());
+        Root::new(panel, window, cx)
+    });
+    let panel = entity.unwrap();
+    view.simulate_resize(size(px(360.), px(280.)));
+    view.run_until_parked();
+    panel.update(view, |panel, _| assert_eq!(panel.page, Page::Duration));
+    assert_eq!(
+        requests.try_recv().unwrap(),
+        Request::WatchTimers(TimerFeed::Off)
+    );
+    snapshot.activation += 1;
+    snapshot.target = PanelTarget::Profiles;
+    publish_state(&publish, &snapshot, view);
+    panel.update(view, |panel, _| {
+        assert_eq!(panel.popup, Some(Popup::LeaveEditor(Page::Profiles)));
+    });
+    view.simulate_keystrokes("escape");
+    panel.update(view, |panel, _| assert_eq!(panel.page, Page::Duration));
+    snapshot.activation += 1;
+    publish_state(&publish, &snapshot, view);
+    view.simulate_keystrokes("down enter");
+    panel.update(view, |panel, _| assert_eq!(panel.page, Page::Profiles));
+    change_page(&panel, view, Page::Home);
+    assert_eq!(
+        requests.try_recv().unwrap(),
+        Request::WatchTimers(TimerFeed::Home)
+    );
+    if cfg!(debug_assertions) {
+        click(view, "scene");
+        panel.update(view, |panel, _| {
+            assert_eq!(panel.popup, Some(Popup::Scenes))
+        });
+        click(view, "option-3");
+        let scene = snapshot.settings.profiles[3].clone();
+        assert_eq!(
+            requests.try_recv().unwrap(),
+            Request::profile(&scene, &snapshot.settings.manual)
+        );
+        snapshot
+            .settings
+            .manual
+            .start_scene(scene.id, scene.plan)
+            .unwrap();
+        snapshot.processed = 3;
+        snapshot.accepted = true;
+        publish_state(&publish, &snapshot, view);
+        panel.update(view, |panel, _| assert_eq!(panel.page, Page::Home));
+        click(view, "scene");
+        click(view, "option-1");
+        panel.update(view, |panel, _| {
+            assert_eq!(panel.popup, Some(Popup::ReplaceProfile(2)))
+        });
+        view.simulate_keystrokes("escape");
+        assert!(requests.is_empty());
+        click(view, "scene");
+        click(view, "option-1");
+        snapshot.settings.manual.extend().unwrap();
+        publish_state(&publish, &snapshot, view);
+        panel.update(view, |panel, _| {
+            assert!(panel.popup.is_none() && panel.message.is_some())
+        });
+        assert!(requests.is_empty());
+        let bounds = view.debug_bounds("scene").unwrap();
+        assert!(bounds.bottom() <= px(280.), "{bounds:?}");
+        click(view, "scene");
+        click(view, "option-5");
+        assert_eq!(requests.try_recv().unwrap(), Request::Stop(2, true));
+    }
+    snapshot.target = PanelTarget::Tasks;
+    snapshot.activation += 1;
+    publish_state(&publish, &snapshot, view);
+    panel.update(view, |panel, _| assert_eq!(panel.page, Page::Tasks));
+    assert_eq!(
+        requests.try_recv().unwrap(),
+        Request::WatchTimers(TimerFeed::Tasks)
+    );
 }
 
 #[gpui::test]
@@ -827,7 +921,14 @@ fn compact_panel_navigation_and_transitions(cx: &mut TestAppContext) {
                     assert!(close.right() <= px(width));
                     if page == Page::Home {
                         assert!(control.bottom() <= px(height));
-                        for popup in [Popup::More, Popup::Duration, Popup::Display, Popup::Quit] {
+                        assert!(view.debug_bounds("scene").unwrap().bottom() <= px(height));
+                        for popup in [
+                            Popup::More,
+                            Popup::Duration,
+                            Popup::Display,
+                            Popup::Scenes,
+                            Popup::Quit,
+                        ] {
                             view.update(|window, cx| {
                                 panel.update(cx, |panel, cx| panel.show(popup, window, cx))
                             });

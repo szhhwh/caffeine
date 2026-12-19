@@ -69,7 +69,7 @@ impl Default for Settings {
                 limit,
                 lid: false,
             },
-            pinned: index == 0,
+            pinned: false,
         })
         .collect();
         Self {
@@ -86,13 +86,56 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn current_profile(&self) -> Option<&Profile> {
+        self.profile(self.manual.scene_id()?)
+            .ok()
+            .filter(|profile| profile.plan == self.manual.plan)
+    }
+
+    pub fn scene_title(&self) -> String {
+        if let Some(profile) = self.current_profile() {
+            self.profile_title(profile)
+        } else if self.manual.is_scene() {
+            tr::custom_scene().into()
+        } else {
+            tr::default_plan().into()
+        }
+    }
+
+    pub fn scene_prompt(&self, id: u32) -> Option<String> {
+        let profile = self.profile(id).ok()?;
+        let name = self.profile_title(profile);
+        let question = if self.current_profile() == Some(profile) {
+            tr::restart_with(name)
+        } else {
+            tr::replace_with(name)
+        };
+        Some(format!(
+            "{question}\n{} · {}",
+            profile.plan.limit.label(),
+            profile.plan.behavior()
+        ))
+    }
+
+    pub fn delete_profile(&mut self, id: u32) -> Result<(), String> {
+        if self.rules.iter().any(|rule| rule.profile == id) {
+            return Err(tr::profile_in_use().into());
+        }
+        self.profiles.retain(|profile| profile.id != id);
+        if self.manual.scene_id() == Some(id) {
+            self.manual.detach_scene();
+        }
+        Ok(())
+    }
+
     pub fn profile_title(&self, profile: &Profile) -> String {
         let name = profile.label();
         if profile.builtin.is_none()
-            && self
-                .profiles
-                .iter()
-                .any(|other| other.id != profile.id && other.label().eq_ignore_ascii_case(name))
+            && (name.eq_ignore_ascii_case(tr::custom_scene())
+                || name.eq_ignore_ascii_case(tr::default_plan())
+                || self.profiles.iter().any(|other| {
+                    other.id != profile.id && other.label().eq_ignore_ascii_case(name)
+                }))
         {
             format!("#{} · {name}", profile.id)
         } else {
@@ -243,6 +286,7 @@ impl Config {
                 let mut settings: Settings =
                     serde_json::from_slice(&bytes).map_err(tr::config_load)?;
                 settings.manual.plan.limit.validate()?;
+                settings.manual.defaults().limit.validate()?;
                 if settings.rules.len() > 64 {
                     return Err(tr::rule_limit().into());
                 }
@@ -275,6 +319,11 @@ impl Config {
                     }
                 }
                 settings.manual.active = false;
+                if let Some(id) = settings.manual.scene_id()
+                    && settings.profile(id).is_err()
+                {
+                    settings.manual.detach_scene();
+                }
                 Ok(settings)
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -368,6 +417,72 @@ mod tests {
         custom.name = custom.label().into();
         custom.builtin = None;
         assert!(settings.profile_title(&custom).starts_with("#5"));
+    }
+
+    #[test]
+    fn scene_selection_tracks_identity_and_never_writes_back() {
+        let mut settings = Settings::default();
+        assert!(settings.current_profile().is_none());
+        let profile = settings.profiles[3].clone();
+        let mut duplicate = profile.clone();
+        duplicate.id = 9;
+        duplicate.name = "Mirror".into();
+        duplicate.builtin = None;
+        settings.profiles.insert(0, duplicate);
+        settings
+            .manual
+            .start_scene(profile.id, profile.plan)
+            .unwrap();
+        assert_eq!(settings.current_profile(), Some(&profile));
+        settings.manual.extend().unwrap();
+        assert_eq!(settings.current_profile(), Some(&profile));
+        settings.manual.set_behavior(true, true);
+        assert!(settings.current_profile().is_none());
+        assert!(settings.manual.is_scene());
+        assert_eq!(settings.profile(profile.id).unwrap(), &profile);
+        settings.manual.set_behavior(false, false);
+        assert_eq!(settings.current_profile(), Some(&profile));
+        let mut edited = profile.clone();
+        edited.plan.limit = Limit::Countdown(45);
+        settings.save_profile(edited).unwrap();
+        assert!(settings.current_profile().is_none());
+        assert_eq!(settings.manual.plan, profile.plan);
+        settings.delete_profile(profile.id).unwrap();
+        settings.profiles.push(profile);
+        assert!(settings.current_profile().is_none());
+        settings.manual.stop();
+        assert!(!settings.manual.is_scene());
+        assert_eq!(settings.manual.plan, Plan::default());
+    }
+
+    #[test]
+    fn a_paused_scene_and_its_defaults_survive_restart() {
+        let config = Config {
+            dir: std::env::temp_dir().join(format!("caffeine-scene-{}", std::process::id())),
+        };
+        let mut settings = Settings::default();
+        settings
+            .manual
+            .change_limit(Limit::Countdown(900), 0, false)
+            .unwrap();
+        let defaults = settings.manual.plan;
+        let profile = settings.profiles[3].clone();
+        settings
+            .manual
+            .start_scene(profile.id, profile.plan)
+            .unwrap();
+        settings.manual.extend().unwrap();
+        settings.manual.pause();
+        config.save(&settings).unwrap();
+        let mut saved = config.load().unwrap();
+        assert!(!saved.manual.active);
+        assert_eq!(saved.manual.remaining, settings.manual.remaining);
+        assert_eq!(saved.current_profile(), Some(&profile));
+        saved.manual.resume_saved(saved.manual.generation).unwrap();
+        saved.manual.stop();
+        assert_eq!(saved.manual.plan, defaults);
+        fs::remove_file(config.dir.join("settings.json")).unwrap();
+        fs::remove_dir(config.dir).unwrap();
     }
 
     #[test]

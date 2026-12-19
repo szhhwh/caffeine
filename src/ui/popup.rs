@@ -16,7 +16,9 @@ pub(super) enum Popup {
     More,
     Duration,
     Display,
+    Scenes,
     Quit,
+    LeaveEditor(Page),
     ReplaceProfile(u32),
     Reset(Limit),
     RuleProfiles,
@@ -30,7 +32,7 @@ impl Popup {
     pub(super) fn confirmation(self) -> bool {
         !matches!(
             self,
-            Self::More | Self::Duration | Self::Display | Self::RuleProfiles
+            Self::More | Self::Duration | Self::Display | Self::Scenes | Self::RuleProfiles
         )
     }
 
@@ -41,7 +43,16 @@ impl Popup {
                 previous.settings.protection != next.settings.protection
                     || previous.affected(guard) != next.affected(guard)
             }
-            Self::Reset(_) | Self::ReplaceProfile(_) | Self::Duration | Self::Display => {
+            Self::Scenes | Self::ReplaceProfile(_)
+                if previous.settings.profiles != next.settings.profiles =>
+            {
+                true
+            }
+            Self::Reset(_)
+            | Self::ReplaceProfile(_)
+            | Self::Duration
+            | Self::Display
+            | Self::Scenes => {
                 let before = &previous.settings.manual;
                 let after = &next.settings.manual;
                 (before.generation, before.active) != (after.generation, after.active)
@@ -84,12 +95,14 @@ impl MenuMotion {
 #[derive(Clone, Copy)]
 enum Action {
     Go(Page),
+    LeaveEditor(Page),
     Open(Popup),
     Duration(Limit),
     Display(bool),
     Extend,
     Stop,
     Reset(Limit),
+    SelectProfile(u32),
     Profile(u32),
     Pick(u32),
     DeleteProfile(u32),
@@ -122,7 +135,11 @@ impl Panel {
     pub(super) fn show(&mut self, popup: Popup, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(
             popup,
-            Popup::Duration | Popup::Display | Popup::ReplaceProfile(_) | Popup::Reset(_)
+            Popup::Duration
+                | Popup::Display
+                | Popup::Scenes
+                | Popup::ReplaceProfile(_)
+                | Popup::Reset(_)
         ) {
             let manual = &self.state.settings.manual;
             self.editing_session = (manual.generation, manual.active);
@@ -148,6 +165,32 @@ impl Panel {
     fn items(&self, popup: Popup) -> Vec<Item> {
         let manual = &self.state.settings.manual;
         match popup {
+            Popup::Scenes => {
+                let current = self
+                    .state
+                    .settings
+                    .current_profile()
+                    .map(|profile| profile.id);
+                let mut options = Vec::new();
+                for profile in &self.state.settings.profiles {
+                    let mut item = Item::new(
+                        self.state.settings.profile_title(profile),
+                        "play",
+                        Action::SelectProfile(profile.id),
+                    );
+                    item.selected = current == Some(profile.id);
+                    options.push(item);
+                }
+                options.push(Item::new(
+                    tr::manage_profiles(),
+                    "layers",
+                    Action::Go(Page::Profiles),
+                ));
+                if manual.is_scene() {
+                    options.push(Item::new(tr::end_scene(), "square", Action::Stop));
+                }
+                options
+            }
             Popup::RuleProfiles => self
                 .state
                 .settings
@@ -164,7 +207,7 @@ impl Panel {
                 })
                 .collect(),
             Popup::More => vec![
-                Item::new(tr::profiles(), "layers", Action::Go(Page::Profiles)),
+                Item::new(tr::manage_profiles(), "layers", Action::Go(Page::Profiles)),
                 Item::new(tr::link_app(), "app-window", Action::Go(Page::Link)),
                 Item::new(tr::session_list(), "list-checks", Action::Go(Page::Tasks)),
                 Item::new(tr::rules(), "workflow", Action::Go(Page::Automation)),
@@ -177,23 +220,16 @@ impl Panel {
                 if manual.active && manual.remaining.is_some() {
                     options.push(Item::new(tr::extend(), "plus", Action::Extend));
                 }
-                for minutes in [0, 15, 30, 60, 120] {
-                    let limit = if minutes == 0 {
-                        Limit::Unlimited
-                    } else {
-                        Limit::Countdown(minutes * 60)
-                    };
-                    let mut item = Item::new(limit_label(limit), "", Action::Duration(limit));
+                for limit in Limit::CHOICES {
+                    let mut item = Item::new(limit.label(), "", Action::Duration(limit));
                     item.selected = manual.plan.limit == limit;
                     options.push(item);
                 }
-                options.push(Item::new(
-                    tr::custom(),
-                    "pencil",
-                    Action::Go(Page::Duration),
-                ));
-                if manual.active || manual.remaining.is_some() {
-                    options.push(Item::new(tr::end_manual(), "square", Action::Stop));
+                let mut custom = Item::new(tr::custom(), "pencil", Action::Go(Page::Duration));
+                custom.selected = !Limit::CHOICES.contains(&manual.plan.limit);
+                options.push(custom);
+                if manual.in_progress() {
+                    options.push(Item::new(tr::end_awake(), "square", Action::Stop));
                 }
                 options
             }
@@ -222,9 +258,26 @@ impl Panel {
                 Item::new(tr::cancel(), "arrow-left", Action::Cancel),
                 Item::new(tr::quit_app(), "log-out", Action::Quit),
             ],
+            Popup::LeaveEditor(page) => vec![
+                Item::new(tr::cancel(), "arrow-left", Action::Cancel),
+                Item::new(tr::leave_editor(), "arrow-left", Action::LeaveEditor(page)),
+            ],
             Popup::ReplaceProfile(id) => vec![
                 Item::new(tr::cancel(), "arrow-left", Action::Cancel),
-                Item::new(tr::replace(), "play", Action::Profile(id)),
+                Item::new(
+                    if self
+                        .state
+                        .settings
+                        .current_profile()
+                        .is_some_and(|profile| profile.id == id)
+                    {
+                        tr::restart_scene()
+                    } else {
+                        tr::replace()
+                    },
+                    "play",
+                    Action::Profile(id),
+                ),
             ],
             Popup::Reset(limit) => vec![
                 Item::new(tr::cancel(), "arrow-left", Action::Cancel),
@@ -287,6 +340,22 @@ impl Panel {
         );
     }
 
+    pub(super) fn select_profile(&mut self, id: u32, window: &mut Window, cx: &mut Context<Self>) {
+        if self.state.settings.manual.in_progress() {
+            self.show(Popup::ReplaceProfile(id), window, cx);
+        } else {
+            self.run_profile(id);
+        }
+    }
+
+    fn run_profile(&mut self, id: u32) {
+        let settings = &self.state.settings;
+        match settings.profile(id) {
+            Ok(profile) => self.submit(Request::profile(profile, &settings.manual), Page::Home),
+            Err(message) => self.message = Some(message),
+        }
+    }
+
     fn choose(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         self.dismiss(window, cx);
         let manual = &self.state.settings.manual;
@@ -297,6 +366,7 @@ impl Panel {
                 | Action::Reset(_)
                 | Action::Extend
                 | Action::Stop
+                | Action::SelectProfile(_)
                 | Action::Profile(_)
         ) && self.editing_session != (manual.generation, manual.active)
         {
@@ -305,8 +375,12 @@ impl Panel {
         }
         match action {
             Action::Go(page) => self.navigate(page, window, cx),
+            Action::LeaveEditor(page) => {
+                self.parents.clear();
+                self.navigate(page, window, cx);
+            }
             Action::Open(popup) => self.show(popup, window, cx),
-            Action::Duration(limit) if manual.remaining.is_some() || manual.active => {
+            Action::Duration(limit) if manual.in_progress() => {
                 self.show(Popup::Reset(limit), window, cx)
             }
             Action::Duration(limit) | Action::Reset(limit) => self.change_duration(limit),
@@ -315,10 +389,8 @@ impl Panel {
             Action::Display(value) => {
                 self.send(Request::SetDisplay(value, manual.generation, manual.active))
             }
-            Action::Profile(id) => self.submit(
-                Request::Profile(id, manual.generation, manual.active),
-                Page::Home,
-            ),
+            Action::SelectProfile(id) => self.select_profile(id, window, cx),
+            Action::Profile(id) => self.run_profile(id),
             Action::Pick(id) => self.rules.profile = id,
             Action::DeleteProfile(id) => self.submit(Request::DeleteProfile(id), Page::Profiles),
             Action::DeleteRule(id) => self.submit(Request::DeleteRule(id), Page::Automation),
@@ -397,6 +469,7 @@ impl Panel {
         let items = self.items(popup);
         let help = match popup {
             Popup::Quit => Some(tr::quit_help().to_owned()),
+            Popup::LeaveEditor(page) => Some(tr::discard_draft(page.title())),
             Popup::StopAll => Some(tr::stop_all_help().to_owned()),
             Popup::DeleteProfile(id) => Some(tr::delete_profile(
                 self.state
@@ -410,26 +483,15 @@ impl Panel {
                 let affected = self.state.affected(guard);
                 let mut lines = Vec::new();
                 if affected.manual.is_some() {
-                    lines.push(tr::pause_manual().to_owned());
+                    lines.push(tr::pause_awake().to_owned());
                 }
                 if !affected.tasks.is_empty() {
                     lines.push(tr::interrupt_tasks(affected.tasks.len()));
                 }
                 Some(lines.join("\n"))
             }
-            Popup::Reset(limit) if self.editing_session.1 => {
-                Some(tr::reset_running(limit_label(limit)))
-            }
-            Popup::Reset(limit) if self.state.settings.manual.remaining.is_none() => {
-                Some(tr::reset_idle(limit_label(limit)))
-            }
-            Popup::Reset(limit) => Some(tr::reset_paused(limit_label(limit))),
-            Popup::ReplaceProfile(id) => self
-                .state
-                .settings
-                .profile(id)
-                .ok()
-                .map(|profile| tr::replace_with(profile.label())),
+            Popup::Reset(limit) => Some(self.state.settings.manual.reset_prompt(limit)),
+            Popup::ReplaceProfile(id) => self.state.settings.scene_prompt(id),
             _ => None,
         };
         let compact = window.viewport_size().height < px(320.);
@@ -441,7 +503,8 @@ impl Panel {
             36.
         };
         let confirmation = popup.confirmation();
-        let width = if confirmation || popup == Popup::RuleProfiles {
+        let profiles = matches!(popup, Popup::RuleProfiles | Popup::Scenes);
+        let width = if confirmation || profiles {
             px(340.).min(window.viewport_size().width - px(32.))
         } else {
             px(216.)
@@ -470,6 +533,7 @@ impl Panel {
             let danger = matches!(
                 action,
                 Action::Stop
+                    | Action::LeaveEditor(_)
                     | Action::Quit
                     | Action::StopAll
                     | Action::DeleteProfile(_)
@@ -477,11 +541,24 @@ impl Panel {
                     | Action::Protect(_)
             );
             let pointed = window.last_input_was_keyboard() && self.cursor == Some(index);
-            let count = matches!(action, Action::Go(Page::Tasks)).then(|| {
-                let manual = &self.state.settings.manual;
-                (self.state.tasks.len() + usize::from(manual.active || manual.remaining.is_some()))
-                    .to_string()
-            });
+            let detail = match action {
+                Action::Go(Page::Tasks) => Some(
+                    (self.state.tasks.len()
+                        + usize::from(self.state.settings.manual.in_progress()))
+                    .to_string(),
+                ),
+                Action::SelectProfile(id) => self
+                    .state
+                    .settings
+                    .profile(id)
+                    .ok()
+                    .map(|profile| profile.plan.limit.label()),
+                _ => None,
+            };
+            let label = match &detail {
+                Some(detail) => format!("{} · {detail}", item.label),
+                None => item.label.clone(),
+            };
             let id = format!("option-{index}");
             let target = if closing {
                 motion::Target::FadingMenu
@@ -492,7 +569,7 @@ impl Panel {
                 row().id(id).min_w_0().flex_shrink_0().rounded(px(8.))
             } else {
                 colors
-                    .action(id, item.label.clone(), cx, move |panel, window, cx| {
+                    .action(id, label, cx, move |panel, window, cx| {
                         if panel.popup == Some(popup) {
                             panel.choose(action, window, cx);
                         }
@@ -562,20 +639,20 @@ impl Panel {
                     .when(!item.symbol.is_empty(), |entry| {
                         entry.child(icon(item.symbol, if danger { ink } else { colors.muted }))
                     })
-                    .when(popup == Popup::RuleProfiles && !closing, |entry| {
+                    .when(profiles && !closing, |entry| {
                         entry.child(
                             full_label(format!("pick-{index}"), item.label.clone())
                                 .min_w_0()
                                 .flex_1(),
                         )
                     })
-                    .when(popup != Popup::RuleProfiles || closing, |entry| {
+                    .when(!profiles || closing, |entry| {
                         entry.child(div().min_w_0().flex_1().truncate().child(item.label))
                     })
                     .when(item.selected, |entry| {
                         entry.child(icon("check", colors.accent))
                     })
-                    .when_some(count, |entry, count| entry.child(colors.small(count)))
+                    .when_some(detail, |entry, detail| entry.child(colors.small(detail)))
             });
             options = options.child(entry);
         }
@@ -632,12 +709,5 @@ impl Panel {
                         ),
                 ),
         )
-    }
-}
-
-pub(super) fn limit_label(limit: Limit) -> String {
-    match limit {
-        Limit::Countdown(seconds) if seconds.is_multiple_of(60) => tr::quick_label(seconds / 60),
-        _ => limit.label(),
     }
 }

@@ -98,43 +98,54 @@ macro_rules! templates {
 }
 
 catalog! {
-    manual_lid => "手动任务阻止合盖睡眠", "Keep awake with lid closed in manual sessions";
-    end_on_exit => "应用退出时结束", "Ends when the app closes";
-    order => "场景顺序", "Preset order";
+    home_options => "首页与托盘", "Home and tray";
+    home_scope => "跟随应用和自动化规则使用各自的合盖设置。", "Linked apps and rules use their own lid settings.";
+    notify_scope => "跟随应用和自动化任务结束时不通知。", "Excludes linked apps and automation rules.";
+    leave_editor => "放弃并前往", "Discard and go";
+    order => "场景顺序", "Scene order";
     earlier => "向上移动", "Move up";
     later => "向下移动", "Move down";
     no_sessions => "当前没有运行中的任务", "No sessions running";
     off => "未开启", "Off";
     last_minute => "将在 1 分钟内结束", "Ends in less than a minute";
-    end_manual => "结束手动任务", "End manual session";
+    end_awake => "结束唤醒", "End session";
+    start_awake => "开启保持唤醒", "Keep awake";
+    end_scene => "结束并恢复常用设置", "End and restore my settings";
+    pause => "暂停", "Pause";
+    resume => "继续", "Resume";
     change_running => "应用后将从现在开始重新计时。", "Applying restarts the timer from now.";
-    change_paused => "应用后会清除暂停的计时，开关保持关闭。", "Applying clears the paused timer and leaves the switch off.";
+    change_paused => "应用后会重置计时，仍保持暂停。", "Applying resets the timer and leaves it paused.";
     more => "更多", "More";
     back => "返回", "Back";
     keep_awake => "保持唤醒", "Keep awake";
     session_changed => "任务状态已变化，请核对后重试。", "Sessions changed. Review them and try again.";
-    pause_manual => "应用后将暂停手动任务。", "Applying will pause the manual session.";
+    pause_awake => "应用后将暂停首页的保持唤醒。", "This will pause Keep awake on the home screen.";
     delete_rule => "删除这条规则？它正在运行的任务也会结束。", "Delete this rule and end any session it started?";
     link_app => "跟随应用", "Link an app";
-    session_list => "运行任务", "Sessions";
+    session_list => "运行中的任务", "Sessions";
     session_length => "时长", "Duration";
     screen_label => "屏幕", "Display";
     set_time => "自定义时长", "Custom duration";
     power_lid => "电源与合盖", "Power & lid";
     preferences => "偏好设置", "Preferences";
     quit_app => "退出 Caffeine", "Quit Caffeine";
-    quit_help => "退出会暂停手动任务、结束独立任务并恢复合盖设置。只想关闭窗口，请用右上角的关闭按钮。", "Quitting pauses your manual session, ends other sessions and restores lid settings. Use the window close button to keep Caffeine running.";
+    quit_help => "退出会暂停保持唤醒、结束其他任务并恢复合盖设置。只想关闭窗口，请用右上角的关闭按钮。", "Quitting pauses Keep awake, ends other sessions and restores lid settings. Close the window to keep Caffeine running.";
     reduced => "减少动画", "Reduce motion";
     reduced_os => "Windows 已关闭动画效果", "Windows animations are disabled.";
     title => "Caffeine · 控制中心", "Caffeine · Control Center";
     home => "概览", "Overview";
-    profiles => "场景预设", "Presets";
+    profiles => "场景", "Scenes";
+    manage_profiles => "管理场景", "Manage scenes";
+    default_plan => "常用设置", "My settings";
+    custom_scene => "自定义", "Custom";
+    scene_help => "点击名称编辑，点击播放按钮启动。场景会临时应用时长、屏幕和合盖设置，结束后恢复常用设置。", "Select a name to edit or press play to start. Scenes apply duration, display and lid settings until the session ends.";
+    temporary_scene => "本次调整不会改动场景或常用设置。", "Changes apply only to this session.";
+    save_defaults => "调整将保存为常用设置，开关保持关闭。", "Saves your usual settings without turning on Keep awake.";
     rules => "自动化", "Automation";
     minimize => "最小化", "Minimize";
     maximize => "最大化", "Maximize";
     restore => "还原", "Restore";
     close => "关闭控制中心", "Close control center";
-    ready => "后台已就绪", "Ready";
     pending => "正在尝试恢复系统设置", "System restore pending";
     system => "跟随系统", "System";
     light => "浅色", "Light";
@@ -142,23 +153,20 @@ catalog! {
     appearance => "外观", "Appearance";
     language => "语言", "Language";
     startup => "登录 Windows 后在托盘启动", "Start in the tray when I sign in to Windows";
-    notify => "手动计时结束时通知我", "Notify me when my manual timer ends";
+    notify => "计时结束时通知我", "Notify me when the timer ends";
     shortcuts => "托盘操作", "Tray controls";
-    tray_help => "左键开启或暂停手动任务，中键为运行中的手动计时续杯 15 分钟，右键打开菜单。", "Left-click to start or pause a manual session. Middle-click to add 15 minutes to a running timer. Right-click for the menu.";
+    tray_help => "左键开启、暂停或继续，中键续杯 15 分钟，右键查看更多操作。", "Left-click to start, pause or resume. Middle-click to add 15 minutes. Right-click for more options.";
     close_help => "关闭控制中心后，后台仍会运行。要释放全部唤醒请求，请从托盘菜单退出。", "Closing the control center keeps Caffeine running. Quit from the tray to release all wake requests.";
     open => "打开控制中心", "Open control center";
-    autostart => "开机自启动", "Start at sign-in";
+    autostart => "登录时启动", "Start at sign-in";
     quit => "退出", "Quit";
     idle => "Caffeine · 未激活", "Caffeine · Idle";
-    finished => "手动唤醒任务已结束", "Your manual session has ended.";
+    finished => "计时已结束", "Timer ended";
     paused => "已暂停", "Paused";
     stop => "结束", "End";
     extend => "续杯 15 分钟", "Add 15 min";
-    start_manual => "开启手动任务", "Start manual session";
-    manual => "手动任务", "Manual session";
     no_limit => "不限时", "Unlimited";
     scheduled => "定时运行", "Timer running";
-    fixed_pause => "已暂停 · 截止时间不变", "Paused · End time stays fixed";
     until_paused => "已开启 · 不限时", "On · No time limit";
     custom => "自定义…", "Custom…";
     screen => "保持屏幕常亮", "Keep the display on";
@@ -173,8 +181,9 @@ catalog! {
     local => "本地时间", "Local time";
     fixed_hint => "使用 24 小时制。若今天的时刻已过，将在明天结束。暂停不会顺延截止时间。", "Use 24-hour time. A time that has passed means tomorrow. Pausing does not move the end time.";
     lid_warning => "运行时会临时修改合盖设置，请保持设备通风。", "This temporarily changes the lid setting. Keep the laptop ventilated.";
-    start_binding => "启动独立绑定任务", "Start linked session";
-    replace => "替换当前手动任务", "Replace manual session";
+    start_binding => "开始跟随", "Link and start";
+    replace => "切换并启动", "Switch and start";
+    restart_scene => "重新开始", "Restart";
     duration_hint => "持续时间（分钟）", "Duration in minutes";
     end_hint => "结束时刻 HH:MM", "End time HH:MM";
     minute_error => "请填写有效的整数分钟数", "Enter a whole number of minutes.";
@@ -182,11 +191,11 @@ catalog! {
     display_off => "允许熄屏", "Display may sleep";
     display_on_lid => "保持亮屏 · 阻止合盖睡眠", "Display on · Lid sleep blocked";
     display_off_lid => "允许熄屏 · 阻止合盖睡眠", "Display may sleep · Lid sleep blocked";
-    profile_name => "预设名称", "Preset name";
-    new_profile => "新建预设", "New preset";
-    edit_profile => "编辑预设", "Edit preset";
+    profile_name => "场景名称", "Scene name";
+    new_profile => "新建场景", "New scene";
+    edit_profile => "编辑场景", "Edit scene";
     pin => "固定到托盘菜单", "Pin to tray menu";
-    save_profile => "保存预设", "Save preset";
+    save_profile => "保存场景", "Save scene";
     run => "启动", "Start";
     edit => "编辑", "Edit";
     delete => "删除", "Delete";
@@ -217,7 +226,7 @@ catalog! {
     process_hint => "进程名或 PID", "Process name or PID";
     name_hint => "进程名，例如 blender.exe", "Process name, e.g. blender.exe";
     start_hint => "开始 HH:MM", "Start HH:MM";
-    bind_help => "进程退出或计时结束时自动停止，以先发生的为准。手动任务不受影响。", "Ends when the process exits or the timer expires, whichever comes first. Your manual session is unchanged.";
+    bind_help => "跟随应用会独立保持唤醒，直到所选进程退出或计时结束。", "Keeps the computer awake independently until the selected process exits or the timer ends.";
     refresh => "搜索 / 刷新", "Search / Refresh";
     searching => "正在读取进程…", "Loading processes…";
     reselect => "重新选择", "Change";
@@ -227,7 +236,7 @@ catalog! {
     next => "下一页", "Next";
     stop_all => "全部结束", "End all";
     confirm_stop => "确认结束全部任务", "Confirm end all";
-    stop_all_help => "也会清除手动任务。自动化规则将在条件下次成立时再次运行。", "This also clears the manual session. Rules will run again the next time their conditions are met.";
+    stop_all_help => "所有唤醒和暂停的计时都将结束。自动化规则会在条件下次成立时重新运行。", "Ends all sessions, including paused timers. Rules will run again the next time their conditions are met.";
     new_rule => "新建规则", "New rule";
     edit_rule => "编辑规则", "Edit rule";
     ac_trigger => "接入电源", "Plugged in";
@@ -238,12 +247,12 @@ catalog! {
     schedule_help => "本地时间，24 小时制。结束早于开始时跨至次日。", "Use local 24-hour time. An earlier end time is on the next day.";
     weekdays_only => "仅周一至周五开始", "Start on weekdays only";
     require_ac => "同时要求接入电源", "Also require external power";
-    run_profile => "运行预设", "Preset to run";
+    run_profile => "启动场景", "Scene to start";
     enable_rule => "启用规则", "Enable rule";
-    rule_help => "保存后立即检查条件。条件失效或预设计时结束时停止，条件重新成立时再运行。", "Conditions are checked on save. The session ends when the condition clears or the preset expires. It runs again on the next trigger.";
+    rule_help => "保存后立即检查条件。条件失效或场景计时结束时停止，条件重新成立时再运行。", "Conditions are checked on save. The session ends when the condition clears or the scene expires. It runs again on the next trigger.";
     save_rule => "保存规则", "Save rule";
-    need_profile => "先创建一个预设，再设置触发条件。", "Create a preset before adding a rule.";
-    to_profiles => "前往场景预设", "Go to presets";
+    need_profile => "先创建一个场景，再设置触发条件。", "Create a scene before adding a rule.";
+    to_profiles => "前往场景", "Go to scenes";
     independent => "各条规则独立运行，停止一条不会结束其他任务。", "Stopping one rule leaves other sessions running.";
     no_rules => "还没有自动化规则", "No automation rules yet";
     example => "例如，连接第二块屏幕时启动会议演示，断开后自动结束。", "For example, start a presentation when you connect a second display and end it when you disconnect.";
@@ -274,21 +283,21 @@ catalog! {
     module_error => "无法获取应用程序句柄", "Could not get the application handle.";
     tray_error => "无法创建托盘图标", "Could not create the tray icon.";
     expired => "原任务已到期，请重新选择时间", "This session has expired. Choose a new time.";
-    profile_in_use => "预设仍被自动化规则使用，请先修改或删除相关规则", "This preset is in use. Edit or delete its rules first.";
+    profile_in_use => "场景仍被自动化规则使用，请先修改或删除相关规则", "This scene is in use. Edit or delete its rules first.";
     no_timer => "当前没有运行中的计时", "No timer is running.";
     timer_error => "无法启动系统定时器", "Could not start the system timer.";
-    registry_error => "无法写入开机自启动设置", "Could not write the startup setting.";
+    registry_error => "无法保存登录启动设置", "Could not save the sign-in setting.";
     startup_conflict => "另一份 Caffeine 已设置登录启动，请先在该版本中关闭。", "A different copy of Caffeine starts at sign-in. Turn off its startup setting first.";
     rule_limit => "最多保存 64 条规则", "You can save up to 64 rules.";
     rule_id => "规则编号不可用", "Invalid or unavailable rule ID.";
     rule_gone => "规则已删除", "This rule was deleted.";
-    profile_missing => "找不到该预设", "Preset not found.";
-    profile_length => "预设名称应为 1 至 32 个字符", "Enter a preset name of 1 to 32 characters.";
-    profile_duplicate => "已有同名预设", "A preset already has that name.";
-    profile_id => "预设编号已用尽", "No preset ID available.";
-    profile_limit => "最多保存 64 个预设", "You can save up to 64 presets.";
-    profile_gone => "预设已删除", "This preset was deleted.";
-    invalid_config => "电源或预设配置无效", "Invalid power or preset settings.";
+    profile_missing => "找不到该场景", "Scene not found.";
+    profile_length => "场景名称应为 1 至 32 个字符", "Enter a scene name of 1 to 32 characters.";
+    profile_duplicate => "已有同名场景", "A scene already has that name.";
+    profile_id => "场景编号已用尽", "No scene ID available.";
+    profile_limit => "最多保存 64 个场景", "You can save up to 64 scenes.";
+    profile_gone => "场景已删除", "This scene was deleted.";
+    invalid_config => "电源或场景配置无效", "Invalid power or scene settings.";
     time_format => "请输入 24 小时制时刻，例如 23:30", "Enter a 24-hour time such as 23:30.";
     time_range => "时刻须在 00:00 至 23:59 之间", "Time must be between 00:00 and 23:59.";
     date_range => "日期或时刻超出范围", "Date or time is out of range.";
@@ -302,20 +311,22 @@ catalog! {
 }
 
 templates! {
+    discard_draft(page) => "前往「{page}」？当前页未保存的更改将丢失。", "Go to {page}? Unsaved changes on this page will be lost.";
     delete_profile(name) => "删除场景「{name}」？此操作无法撤销。", "Delete “{name}”? This cannot be undone.";
-    interrupt_tasks(count) => "将结束 {count} 个独立任务。已结束的应用绑定需要重新创建。", "Independent sessions to end: {count}. You will need to link affected apps again.";
+    interrupt_tasks(count) => "将结束 {count} 个跟随应用或自动化任务。受影响的应用需要重新选择。", "This will end {count} linked or automated sessions. You will need to link affected apps again.";
     reset_idle(value) => "上一个任务已结束。将时长设为「{value}」并保持关闭？", "The previous session ended. Set the duration to “{value}” and leave the switch off?";
-    other_running(count) => "其他唤醒任务 {count} 个", "Other sessions · {count}";
+    other_running(count) => "另有 {count} 个任务正在保持唤醒", "Other sessions keeping awake · {count}";
     paused_left(time) => "已暂停 · 剩余 {time}", "Paused · {time} left";
     today_end(time) => "今天 {time} 结束", "Ends today at {time}";
-    replace_with(name) => "用「{name}」替换当前手动任务？", "Replace the manual session with “{name}”?";
-    reset_running(value) => "从现在开始，时长改为「{value}」？", "Change the duration to “{value}” starting now?";
-    reset_paused(value) => "清除暂停的计时并将时长设为「{value}」？开关将保持关闭。", "Clear the paused timer and use “{value}”? The switch will stay off.";
+    replace_with(name) => "切换到「{name}」并立即启动？当前进度将清除。", "Switch to “{name}” and start now? This clears your current progress.";
+    restart_with(name) => "重新启动「{name}」？当前进度将清除。", "Restart “{name}”? This clears your current progress.";
+    reset_running(value) => "从现在起将时长改为「{value}」？", "Change the duration to “{value}” starting now?";
+    reset_paused(value) => "将时长重设为「{value}」？原进度将清除，仍保持暂停。", "Reset the duration to “{value}”? This clears your progress and leaves the timer paused.";
     window_error(error) => "控制中心启动失败：{error}", "Could not open the control center: {error}";
     lid_error(error) => "无法恢复合盖设置：{error}", "Could not restore lid settings: {error}";
     read_only(error) => "配置只读，偏好仅本次生效 · {error}", "Settings are read-only. Preferences apply only this time · {error}";
     temporary(error) => "更改仅本次生效 · {error}", "Changes apply only this time · {error}";
-    startup_error(status) => "开机自启动设置失败（{status}）", "Could not change startup settings ({status})";
+    startup_error(status) => "登录启动设置失败（{status}）", "Could not change sign-in settings ({status})";
     config_load(error) => "无法读取 settings.json：{error}", "Could not read settings.json: {error}";
     config_migrate(error) => "无法迁移旧配置：{error}", "Could not migrate old settings: {error}";
     config_save(error) => "无法保存配置：{error}", "Could not save settings: {error}";
@@ -325,8 +336,8 @@ templates! {
     scheme_error(error) => "应用方案 · {error}", "Apply power plan · {error}";
     windows_error(status) => "Windows 错误 {status}", "Windows error {status}";
     icon_error(resource) => "无法加载托盘图标 {resource}", "Could not load tray icon {resource}";
-    remaining(time) => "\n手动任务剩余 {time}", "\nManual time left · {time}";
-    task_count(count) => "\n独立任务 · {count}", "\nIndependent sessions · {count}";
+    remaining(time) => "剩余 {time}", "{time} left";
+    task_count(count) => "\n其他任务 · {count}", "\nOther sessions · {count}";
     process_active(name) => "{name} 运行时", "While {name} runs";
     combined(behavior) => "当前合并效果 · {behavior}", "Combined effect · {behavior}";
     current_threshold(value) => "当前阈值 {value}%  ·  仅使用电池时生效，填写 0 关闭", "Current threshold · {value}% on battery. Enter 0 to turn off.";
@@ -352,6 +363,10 @@ mod tests {
     fn every_message_has_both_translations() {
         for (key, zh, en) in MESSAGES {
             assert!(!zh.trim().is_empty() && !en.trim().is_empty(), "{key}");
+            assert!(
+                !zh.contains("手动任务") && !en.to_lowercase().contains("manual session"),
+                "{key}"
+            );
             assert!(
                 !zh.is_ascii() && !en.chars().any(|ch| ('一'..='鿿').contains(&ch)),
                 "{key}"

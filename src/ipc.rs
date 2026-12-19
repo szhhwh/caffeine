@@ -25,7 +25,7 @@ pub(crate) const INCOMING: u32 = WM_APP + 2;
 pub(crate) const OPEN_PANEL: u32 = WM_APP + 3;
 pub(crate) const PANEL_FAILED: u32 = WM_APP + 5;
 const MAX_FRAME: u64 = 512 * 1024;
-const PROTOCOL: &str = "Caffeine/1";
+const PROTOCOL: &str = "Caffeine/2";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub(crate) struct SessionSelection {
@@ -36,7 +36,8 @@ pub(crate) struct SessionSelection {
 impl SessionSelection {
     pub fn all(manual: &Session, tasks: &[Task]) -> Self {
         Self {
-            manual: (manual.active || manual.remaining.is_some())
+            manual: manual
+                .in_progress()
                 .then_some((manual.generation, manual.active)),
             tasks: tasks.iter().map(|task| task.id).collect(),
         }
@@ -91,10 +92,9 @@ pub(crate) enum Request {
     },
     SetDisplay(bool, u64, bool),
     SetLid(bool, u64, bool),
-    Quick(crate::mode::Limit),
     Extend(u64),
     Stop(u64, bool),
-    Profile(u32, u64, bool),
+    Profile(u32, Plan, u64, bool),
     SaveProfile(Profile, usize),
     DeleteProfile(u32),
     SetProtection {
@@ -111,16 +111,29 @@ pub(crate) enum Request {
 }
 
 impl Request {
+    pub fn toggle(session: &Session) -> Self {
+        if !session.active && session.in_progress() {
+            Self::Resume(session.generation)
+        } else {
+            Self::SetActive(!session.active, session.generation)
+        }
+    }
+
+    pub fn profile(profile: &Profile, session: &Session) -> Self {
+        Self::Profile(profile.id, profile.plan, session.generation, session.active)
+    }
+
     pub fn matches_manual(&self, manual: &Session) -> bool {
         let expected = match *self {
             Self::Stop(generation, active)
             | Self::SetDisplay(_, generation, active)
             | Self::SetLid(_, generation, active)
-            | Self::Profile(_, generation, active)
+            | Self::Profile(_, _, generation, active)
             | Self::SetDuration {
                 generation, active, ..
             } => (generation, active),
             Self::Extend(generation) => (generation, true),
+            Self::Resume(generation) => (generation, false),
             Self::SetActive(value, generation) => (generation, !value),
             _ => return true,
         };
@@ -128,9 +141,19 @@ impl Request {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub(crate) enum PanelTarget {
+    #[default]
+    Current,
+    Duration,
+    Profiles,
+    Tasks,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub(crate) struct Snapshot {
     pub activation: u64,
+    pub target: PanelTarget,
     pub processed: u64,
     pub accepted: bool,
     pub settings: Settings,
@@ -315,7 +338,7 @@ mod tests {
             Request::SetActive(false, generation),
             Request::Extend(generation),
             Request::Stop(generation, true),
-            Request::Profile(1, generation, true),
+            Request::Profile(1, Plan::default(), generation, true),
             Request::SetDuration {
                 limit: crate::mode::Limit::Countdown(900),
                 generation,
@@ -392,6 +415,7 @@ mod tests {
     fn protocol_preserves_utf8_and_separates_frames() {
         let snapshot = Snapshot {
             activation: 0,
+            target: PanelTarget::Current,
             processed: 0,
             accepted: false,
             settings: Settings::default(),
@@ -447,7 +471,7 @@ mod tests {
         }
         let mut frame = Vec::new();
         send(&mut frame, &state).unwrap();
-        println!("128 tasks + 64 presets + 64 rules: {} bytes", frame.len());
+        println!("128 tasks + 64 scenes + 64 rules: {} bytes", frame.len());
         assert_eq!(receive::<Snapshot>(&mut frame.as_slice()).unwrap(), state);
         let (updates, frames) = bounded(1);
         for count in 1..=1000 {

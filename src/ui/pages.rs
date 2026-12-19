@@ -1,17 +1,8 @@
 use super::*;
-use crate::mode::{Session, clock};
+use crate::mode::Session;
 use chrono::{Local, TimeZone};
 use gpui::{FontWeight, div};
-use popup::limit_label;
 use widgets::icon;
-
-fn toggle_request(session: &Session) -> Request {
-    if !session.active && session.remaining.is_some() {
-        Request::Resume(session.generation)
-    } else {
-        Request::SetActive(!session.active, session.generation)
-    }
-}
 
 fn end_label(deadline: Option<i64>) -> String {
     let now = Local::now();
@@ -27,12 +18,10 @@ fn summary(manual: &Session, deadline: Option<i64>) -> String {
     match (manual.active, manual.remaining) {
         (true, Some(left)) if left < 60 => tr::last_minute().into(),
         (true, Some(_)) => end_label(deadline),
-        (true, None) => tr::until_paused().into(),
-        (false, Some(_)) if matches!(manual.plan.limit, Limit::Until(_)) => {
-            tr::fixed_pause().into()
+        (false, Some(_)) if deadline.is_some() => {
+            format!("{} · {}", tr::paused(), end_label(deadline))
         }
-        (false, Some(left)) => tr::paused_left(clock(left)),
-        (false, None) => tr::off().into(),
+        _ => manual.status(),
     }
 }
 
@@ -41,7 +30,7 @@ impl Panel {
         let manual = &self.state.settings.manual;
         let plan = manual.plan;
         let active = manual.active;
-        let request = toggle_request(manual);
+        let request = Request::toggle(manual);
         let has_tasks = !self.state.tasks.is_empty();
         let guard = self
             .state
@@ -51,13 +40,10 @@ impl Panel {
         let recovery = self.state.release_pending || self.state.needs_lid_restore();
         let has_detail = recovery || has_tasks || guard.is_some() || plan.lid;
         let compact = viewport.width < px(410.);
-        let height =
-            (viewport.height - px(if has_detail { 201. } else { 167. })).clamp(px(76.), px(124.));
-        let title = if has_tasks {
-            tr::manual()
-        } else {
-            tr::keep_awake()
-        };
+        let available = viewport.height - px(if has_detail { 111. } else { 77. });
+        let row_height = ((available - px(68.)) / 3.).clamp(px(33.), px(45.));
+        let height = (available - row_height * 3.).clamp(px(64.), px(124.));
+        let title = tr::keep_awake();
         let hint = if has_tasks
             && !active
             && let Some(reason) = guard
@@ -104,6 +90,7 @@ impl Panel {
                             } else {
                                 colors.muted
                             })
+                            .truncate()
                             .child(hint),
                         status,
                         (0., 4.),
@@ -118,8 +105,21 @@ impl Panel {
             .gap_0()
             .child(colors.toggle(action, active, true))
             .child(div().h(px(1.)).my(px(6.)).bg(colors.line))
-            .child(self.preference_row(colors, Popup::Duration, limit_label(plan.limit), cx))
-            .child(self.preference_row(colors, Popup::Display, display.into(), cx));
+            .child(self.preference_row(
+                colors,
+                Popup::Duration,
+                manual.current_limit().label(),
+                row_height,
+                cx,
+            ))
+            .child(self.preference_row(colors, Popup::Display, display.into(), row_height, cx))
+            .child(self.preference_row(
+                colors,
+                Popup::Scenes,
+                self.state.settings.scene_title(),
+                row_height,
+                cx,
+            ));
         let extra = if recovery {
             Some((
                 Page::Power,
@@ -131,15 +131,7 @@ impl Panel {
                 .to_owned(),
             ))
         } else if has_tasks {
-            let behavior = self
-                .state
-                .effective
-                .map(|effective| effective.behavior())
-                .unwrap_or_else(tr::ready);
-            Some((
-                Page::Tasks,
-                format!("{} · {behavior}", tr::other_running(self.state.tasks.len())),
-            ))
+            Some((Page::Tasks, tr::other_running(self.state.tasks.len())))
         } else if let Some(reason) = guard {
             Some((Page::Power, reason.to_string()))
         } else if plan.lid {
@@ -196,12 +188,14 @@ impl Panel {
         colors: Palette,
         popup: Popup,
         value: String,
+        height: Pixels,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
-        let (id, label) = if popup == Popup::Duration {
-            ("duration", tr::session_length())
-        } else {
-            ("display", tr::screen_label())
+        let (id, label) = match popup {
+            Popup::Duration => ("duration", tr::session_length()),
+            Popup::Display => ("display", tr::screen_label()),
+            Popup::Scenes => ("scene", tr::profiles()),
+            _ => unreachable!(),
         };
         let element = colors
             .action(
@@ -210,12 +204,14 @@ impl Panel {
                 cx,
                 move |panel, window, cx| panel.show(popup, window, cx),
             )
-            .h(px(45.))
+            .h(height)
             .px(px(8.))
             .text_size(px(16.))
             .child(
                 div()
                     .flex_1()
+                    .flex_shrink_0()
+                    .min_w(px(80.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(label),
             );
@@ -334,12 +330,18 @@ impl Panel {
         column()
             .gap(px(16.))
             .child(self.time_editor(colors, cx))
-            .when(manual.active || manual.remaining.is_some(), |part| {
+            .when(manual.in_progress(), |part| {
                 part.child(colors.small(if manual.active {
                     tr::change_running()
                 } else {
                     tr::change_paused()
                 }))
+            })
+            .when(!manual.in_progress(), |part| {
+                part.child(colors.small(tr::save_defaults()))
+            })
+            .when(manual.is_scene(), |part| {
+                part.child(colors.small(tr::temporary_scene()))
             })
             .child(
                 row()
@@ -352,8 +354,7 @@ impl Panel {
                             Ok(plan) => {
                                 let manual = &panel.state.settings.manual;
                                 if panel.editing_session != (manual.generation, manual.active)
-                                    || manual.active
-                                    || manual.remaining.is_some()
+                                    || manual.in_progress()
                                 {
                                     panel.show(Popup::Reset(plan.limit), window, cx);
                                 } else {
@@ -438,23 +439,23 @@ impl Panel {
                         ))
                     }),
             )
+            .child(colors.section().child(colors.switch(
+                "autostart",
+                tr::startup(),
+                autostart,
+                cx,
+                move |panel, _, _| panel.send(Request::SetAutostart(!autostart)),
+            )))
             .child(
                 colors
                     .section()
-                    .child(colors.switch(
-                        "autostart",
-                        tr::startup(),
-                        autostart,
-                        cx,
-                        move |panel, _, _| panel.send(Request::SetAutostart(!autostart)),
-                    ))
-                    .child(colors.switch(
-                        "notify",
-                        tr::notify(),
-                        notify,
-                        cx,
-                        move |panel, _, _| panel.send(Request::SetNotify(!notify)),
-                    )),
+                    .child(colors.heading(tr::home_options()))
+                    .child(
+                        colors.switch("notify", tr::notify(), notify, cx, move |panel, _, _| {
+                            panel.send(Request::SetNotify(!notify))
+                        }),
+                    )
+                    .child(colors.small(tr::notify_scope())),
             )
             .child(
                 colors

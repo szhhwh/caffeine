@@ -162,7 +162,7 @@ impl Panel {
                 })
                 .child(self.editor_actions(id, colors, cx));
         }
-        let mut list = column().gap_0();
+        let mut list = column().gap_0().child(colors.small(tr::scene_help()));
         for profile in profiles {
             let id = profile.id;
             let name = self.state.settings.profile_title(profile);
@@ -175,7 +175,7 @@ impl Panel {
             };
             let detail = format!(
                 "{} · {}",
-                popup::limit_label(profile.plan.limit),
+                profile.plan.limit.label(),
                 profile.plan.behavior()
             );
             let edit = colors
@@ -205,7 +205,14 @@ impl Panel {
                                 )
                                 .when(profile.pinned, |title| {
                                     title.child(icon("pin", colors.accent))
-                                }),
+                                })
+                                .when(
+                                    self.state
+                                        .settings
+                                        .current_profile()
+                                        .is_some_and(|current| current.id == id),
+                                    |title| title.child(icon("check", colors.accent)),
+                                ),
                         )
                         .child(colors.small(detail)),
                 );
@@ -220,47 +227,11 @@ impl Panel {
                         "play",
                         format!("{} {name}", tr::run()),
                         cx,
-                        move |panel, window, cx| {
-                            let manual = &panel.state.settings.manual;
-                            if manual.active || manual.remaining.is_some() {
-                                panel.show(Popup::ReplaceProfile(id), window, cx);
-                            } else {
-                                panel.submit(
-                                    Request::Profile(id, manual.generation, false),
-                                    Page::Home,
-                                );
-                            }
-                        },
+                        move |panel, window, cx| panel.select_profile(id, window, cx),
                     )),
             );
         }
-        list.child(
-            colors.list_item(
-                colors
-                    .action("link-app", tr::link_app(), cx, |panel, window, cx| {
-                        panel.open_child(Page::Link, window, cx);
-                    })
-                    .gap(px(12.))
-                    .px(px(6.))
-                    .py(px(14.))
-                    .child(icon("app-window", colors.muted))
-                    .child(
-                        column()
-                            .gap(px(2.))
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_size(px(16.))
-                                    .child(tr::link_app()),
-                            )
-                            .child(colors.small(tr::end_on_exit())),
-                    )
-                    .child(icon("chevron-right", colors.muted)),
-            ),
-        )
-        .child(row().pt(px(10.)).child(colors.button(
+        list.child(row().pt(px(10.)).child(colors.button(
             "new-profile",
             format!("+ {}", tr::new_profile()),
             false,
@@ -299,14 +270,21 @@ impl Panel {
             .child(
                 colors
                     .section()
+                    .child(colors.heading(tr::home_options()))
+                    .child(
+                        colors.switch("manual-lid", tr::lid(), lid, cx, move |panel, _, _| {
+                            panel.send(lid_change.clone())
+                        }),
+                    )
+                    .child(colors.small(tr::home_scope()))
+                    .when(manual.is_scene(), |section| {
+                        section.child(colors.small(tr::temporary_scene()))
+                    }),
+            )
+            .child(
+                colors
+                    .section()
                     .child(colors.heading(tr::lid_behavior()))
-                    .child(colors.switch(
-                        "manual-lid",
-                        tr::manual_lid(),
-                        lid,
-                        cx,
-                        move |panel, _, _| panel.send(lid_change.clone()),
-                    ))
                     .child(colors.switch(
                         "lid-ac",
                         tr::lid_plugged_only(),
