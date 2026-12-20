@@ -155,9 +155,6 @@ catalog! {
     startup_options => "启动与通知", "Startup and notifications";
     startup => "登录 Windows 后在托盘启动", "Start in the tray when I sign in to Windows";
     notify => "计时结束时通知我", "Notify me when the timer ends";
-    shortcuts => "托盘操作", "Tray controls";
-    tray_help => "左键开启或结束不限时任务，暂停或继续定时任务。中键续杯 15 分钟，右键查看更多操作。", "Left-click to start or end unlimited sessions, or pause and resume timed sessions. Middle-click adds 15 minutes. Right-click shows more options.";
-    close_help => "关闭窗口后 Caffeine 会继续在托盘运行。如需彻底退出，请从托盘菜单选择「退出」。", "Closing the window keeps Caffeine running in the tray. To quit completely, choose “Quit” from the tray menu.";
     open => "打开控制中心", "Open control center";
     autostart => "登录时启动", "Start at sign-in";
     quit => "退出", "Quit";

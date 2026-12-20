@@ -470,14 +470,6 @@ impl Panel {
                     )),
             )
             .child(
-                colors.settings_section(tr::shortcuts(), false).child(
-                    column()
-                        .gap(px(4.))
-                        .child(colors.small(tr::tray_help()))
-                        .child(colors.small(tr::close_help())),
-                ),
-            )
-            .child(
                 colors
                     .small(concat!("Caffeine   /   ", env!("CARGO_PKG_VERSION")))
                     .mt(px(20.)),
