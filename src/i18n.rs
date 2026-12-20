@@ -144,8 +144,6 @@ catalog! {
     save_defaults => "调整将保存为常用设置，开关保持关闭。", "Saves your usual settings without turning on Keep awake.";
     rules => "自动化", "Automation";
     minimize => "最小化", "Minimize";
-    maximize => "最大化", "Maximize";
-    restore => "还原", "Restore";
     close => "关闭控制中心", "Close control center";
     pending => "正在尝试恢复系统设置", "System restore pending";
     system => "跟随系统", "System";

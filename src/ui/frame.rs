@@ -5,26 +5,77 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DwmSetWindowAttribute,
 };
+use windows_sys::Win32::{
+    Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+    UI::{
+        Shell::{DefSubclassProc, SetWindowSubclass},
+        WindowsAndMessaging::{
+            GWL_STYLE, GetWindowLongPtrW, SC_MAXIMIZE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+            SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WM_SYSCOMMAND,
+            WS_MAXIMIZEBOX,
+        },
+    },
+};
+
+const DISABLE_MAXIMIZE_SUBCLASS: usize = 0xCAFE;
+
+fn blocks_maximize(message: u32, wparam: WPARAM) -> bool {
+    message == WM_SYSCOMMAND && wparam & 0xFFF0 == SC_MAXIMIZE as usize
+}
+
+unsafe extern "system" fn disable_maximize(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _: usize,
+    _: usize,
+) -> LRESULT {
+    if blocks_maximize(message, wparam) {
+        return 0;
+    }
+    unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+}
+
+fn disable_maximize_style(hwnd: HWND) {
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+        if style & WS_MAXIMIZEBOX != 0 {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, (style & !WS_MAXIMIZEBOX) as isize);
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        }
+        SetWindowSubclass(hwnd, Some(disable_maximize), DISABLE_MAXIMIZE_SUBCLASS, 0);
+    }
+}
 
 pub(super) fn use_custom_border(window: &Window) {
     if let Ok(handle) = HasWindowHandle::window_handle(window)
         && let RawWindowHandle::Win32(handle) = handle.as_raw()
     {
+        let hwnd = handle.hwnd.get() as HWND;
         let color = DWMWA_COLOR_NONE;
         unsafe {
             DwmSetWindowAttribute(
-                handle.hwnd.get() as _,
+                hwnd,
                 DWMWA_BORDER_COLOR as u32,
                 (&raw const color).cast(),
                 std::mem::size_of_val(&color) as u32,
             );
         }
+        disable_maximize_style(hwnd);
     }
 }
 
 impl Panel {
     fn title_bar(&self, colors: Palette, window: &Window, cx: &Context<Self>) -> Div {
-        let maximized = window.is_maximized();
         let active = window.is_window_active();
         let home = self.page == Page::Home;
         let control_size = px(52.);
@@ -83,20 +134,6 @@ impl Panel {
                 tr::minimize(),
             ),
             (
-                WindowControlArea::Max,
-                "window-maximize",
-                if maximized {
-                    Icon::Restore
-                } else {
-                    Icon::Maximize
-                },
-                if maximized {
-                    tr::restore()
-                } else {
-                    tr::maximize()
-                },
-            ),
-            (
                 WindowControlArea::Close,
                 "window-close",
                 Icon::Close,
@@ -105,14 +142,7 @@ impl Panel {
         ] {
             let element = row()
                 .id(id)
-                .debug_selector(|| {
-                    if symbol == Icon::Restore {
-                        "window-restore"
-                    } else {
-                        id
-                    }
-                    .into()
-                })
+                .debug_selector(move || id.into())
                 .size(control_size)
                 .flex_shrink_0()
                 .justify_center()
@@ -128,24 +158,7 @@ impl Panel {
                         match area {
                             WindowControlArea::Min => window.minimize_window(),
                             WindowControlArea::Close => window.remove_window(),
-                            WindowControlArea::Max if maximized => {
-                                if let Ok(handle) = HasWindowHandle::window_handle(window)
-                                    && let RawWindowHandle::Win32(handle) = handle.as_raw()
-                                {
-                                    use windows_sys::Win32::UI::WindowsAndMessaging::{
-                                        PostMessageW, SC_RESTORE, WM_SYSCOMMAND,
-                                    };
-                                    unsafe {
-                                        PostMessageW(
-                                            handle.hwnd.get() as _,
-                                            WM_SYSCOMMAND,
-                                            SC_RESTORE as usize,
-                                            0,
-                                        );
-                                    }
-                                }
-                            }
-                            _ => window.zoom_window(),
+                            _ => {}
                         }
                     }
                 });
@@ -325,5 +338,66 @@ impl Render for Panel {
                     .child(body),
             )
             .children(self.menu_overlays(colors, window, cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows_sys::Win32::{
+        Foundation::HWND,
+        UI::{
+            Shell::RemoveWindowSubclass,
+            WindowsAndMessaging::{
+                CreateWindowExW, DestroyWindow, GWL_STYLE, GetWindowLongPtrW, SC_MAXIMIZE, SW_HIDE,
+                ShowWindow, WM_SYSCOMMAND, WS_MAXIMIZEBOX, WS_OVERLAPPED,
+            },
+        },
+    };
+
+    fn test_window() -> HWND {
+        unsafe {
+            CreateWindowExW(
+                0,
+                windows_sys::w!("STATIC"),
+                std::ptr::null(),
+                WS_OVERLAPPED | WS_MAXIMIZEBOX,
+                0,
+                0,
+                0,
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            )
+        }
+    }
+
+    #[test]
+    fn maximize_style_and_commands_are_disabled() {
+        let hwnd = test_window();
+        assert!(!hwnd.is_null());
+        disable_maximize_style(hwnd);
+        let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) as u32 };
+        assert_eq!(style & WS_MAXIMIZEBOX, 0);
+        assert!(blocks_maximize(WM_SYSCOMMAND, SC_MAXIMIZE as usize));
+        assert!(!blocks_maximize(WM_SYSCOMMAND, 0xF120));
+        let result = unsafe {
+            disable_maximize(
+                hwnd,
+                WM_SYSCOMMAND,
+                SC_MAXIMIZE as usize,
+                0,
+                DISABLE_MAXIMIZE_SUBCLASS,
+                0,
+            )
+        };
+        assert_eq!(result, 0);
+        unsafe {
+            RemoveWindowSubclass(hwnd, Some(disable_maximize), DISABLE_MAXIMIZE_SUBCLASS);
+            ShowWindow(hwnd, SW_HIDE);
+            DestroyWindow(hwnd);
+        }
     }
 }

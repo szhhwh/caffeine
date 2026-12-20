@@ -34,8 +34,6 @@ macro_rules! catalog {
 catalog! {
     Coffee => Coffee,
     Minimize => WindowMinimize,
-    Maximize => WindowMaximize,
-    Restore => WindowRestore,
     Close => WindowClose,
     More => Ellipsis,
     Back => ArrowLeft,
@@ -98,7 +96,7 @@ impl Icon {
 
     fn glyph(self, color: Rgba) -> Svg {
         let size = match self {
-            Self::Minimize | Self::Maximize | Self::Restore | Self::Close => 12.,
+            Self::Minimize | Self::Close => 12.,
             Self::More => 21.,
             _ => SIZE,
         };
