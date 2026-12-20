@@ -251,9 +251,12 @@ catalog! {
     rule_help => "保存后立即检查条件。条件失效或场景计时结束时停止，条件重新成立时再运行。", "Conditions are checked on save. The session ends when the condition clears or the scene expires. It runs again on the next trigger.";
     save_rule => "保存规则", "Save rule";
     need_profile => "先创建一个场景，再设置触发条件。", "Create a scene before adding a rule.";
+    need_profile_help => "自动化规则会启动一个场景，请先准备要运行的场景。", "Automation rules start a scene, so create one before adding a rule.";
     to_profiles => "前往场景", "Go to scenes";
+    automation_overview => "规则总览", "Automation overview";
+    enabled_rules => "已启用", "Enabled";
     no_rules => "还没有自动化规则", "No automation rules yet";
-    example => "例如，连接第二块屏幕时启动会议演示，断开后自动结束。", "For example, start a presentation when you connect a second display and end it when you disconnect.";
+    example => "创建一条规则，让 Caffeine 在条件满足时自动启动指定场景。", "Create a rule to start a selected scene whenever its conditions are met.";
     disabled => "已停用", "Disabled";
     running => "运行中", "Running";
     waiting => "等待触发", "Waiting";
@@ -309,6 +312,7 @@ catalog! {
 }
 
 templates! {
+    rule_count(count) => "{count} 条规则", "{count} rules";
     discard_draft(page) => "前往「{page}」？当前页未保存的更改将丢失。", "Go to {page}? Unsaved changes on this page will be lost.";
     delete_profile(name) => "删除场景「{name}」？此操作无法撤销。", "Delete “{name}”? This cannot be undone.";
     interrupt_tasks(count) => "将结束 {count} 个跟随应用或自动化任务。受影响的应用需要重新选择。", "This will end {count} linked or automated sessions. You will need to link affected apps again.";

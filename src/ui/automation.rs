@@ -596,8 +596,23 @@ impl Panel {
         }
         let settings = &self.state.settings;
         if settings.profiles.is_empty() {
-            return column()
-                .child(colors.small(tr::need_profile()))
+            return colors
+                .section()
+                .gap(px(12.))
+                .child(
+                    row()
+                        .items_start()
+                        .gap(px(10.))
+                        .child(Icon::Scenes.view(colors.muted))
+                        .child(
+                            column()
+                                .gap(px(3.))
+                                .flex_1()
+                                .min_w_0()
+                                .child(colors.heading(tr::need_profile()))
+                                .child(colors.small(tr::need_profile_help())),
+                        ),
+                )
                 .child(row().child(colors.button(
                     "to-profiles",
                     tr::to_profiles(),
@@ -606,21 +621,52 @@ impl Panel {
                     |panel, window, cx| panel.open_child(Page::Profiles, window, cx),
                 )));
         }
-        let mut list = column()
-            .gap(px(12.))
-            .child(row().justify_end().child(colors.add_button(
-                "new-rule",
-                tr::new_rule(),
-                true,
-                cx,
-                |panel, window, cx| panel.edit_rule(None, window, cx),
-            )));
+
+        let total = settings.rules.len();
+        let enabled = settings.rules.iter().filter(|rule| rule.enabled).count();
+        let summary = format!(
+            "{} · {} {}",
+            tr::rule_count(total),
+            enabled,
+            tr::enabled_rules()
+        );
+        let mut list = column().gap(px(12.)).child(
+            row()
+                .items_start()
+                .justify_between()
+                .gap(px(12.))
+                .child(
+                    column()
+                        .gap(px(3.))
+                        .flex_1()
+                        .min_w_0()
+                        .child(colors.heading(tr::automation_overview()))
+                        .child(colors.small(summary)),
+                )
+                .child(colors.add_button(
+                    "new-rule",
+                    tr::new_rule(),
+                    true,
+                    cx,
+                    |panel, window, cx| panel.edit_rule(None, window, cx),
+                )),
+        );
         if settings.rules.is_empty() {
             list = list.child(
-                colors
-                    .section()
-                    .child(colors.heading(tr::no_rules()))
-                    .child(colors.small(tr::example())),
+                colors.section().child(
+                    row()
+                        .items_start()
+                        .gap(px(10.))
+                        .child(Icon::Rules.view(colors.muted))
+                        .child(
+                            column()
+                                .gap(px(3.))
+                                .flex_1()
+                                .min_w_0()
+                                .child(colors.heading(tr::no_rules()))
+                                .child(colors.small(tr::example())),
+                        ),
+                ),
             );
         }
         for rule in &settings.rules {
@@ -652,10 +698,11 @@ impl Panel {
                     cx,
                     move |panel, window, cx| panel.edit_rule(Some(&edit), window, cx),
                 )
+                .items_start()
                 .flex_1()
                 .pl(px(6.))
                 .ml(px(-6.))
-                .py(px(8.))
+                .py(px(4.))
                 .gap(px(12.))
                 .child(Icon::trigger(&rule.trigger).view(colors.muted))
                 .child(
@@ -672,7 +719,8 @@ impl Panel {
                                 .text_size(px(13.))
                                 .text_color(colors.muted),
                         ),
-                );
+                )
+                .child(Icon::Next.view(colors.muted));
             let enabled = colors
                 .action(
                     format!("toggle-rule-{id}"),
@@ -691,9 +739,10 @@ impl Panel {
                 .mr(px(-6.));
             list = list.child(
                 row()
+                    .gap(px(10.))
                     .border_t_1()
                     .border_color(colors.line)
-                    .pt(px(8.))
+                    .pt(px(10.))
                     .child(colors.list_item(edit_row))
                     .child(colors.toggle(enabled, rule.enabled, false)),
             );
