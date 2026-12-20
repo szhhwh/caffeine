@@ -114,52 +114,68 @@ impl Panel {
     pub(super) fn profiles(&self, colors: Palette, cx: &Context<Self>) -> Div {
         let profiles = &self.state.settings.profiles;
         if let Some(id) = self.profile_id {
+            let title = if id == 0 {
+                tr::new_profile()
+            } else {
+                tr::edit_profile()
+            };
             return column()
-                .gap(px(16.))
+                .gap_0()
                 .child(
-                    column()
-                        .child(colors.heading(if id == 0 {
-                            tr::new_profile()
-                        } else {
-                            tr::edit_profile()
-                        }))
+                    colors
+                        .settings_section(title, true)
                         .child(self.profile_name.view(360., colors, self)),
                 )
                 .child(self.plan_editor(colors, cx))
                 .child(
-                    colors.switch("pinned", tr::pin(), self.pinned, cx, |panel, _, _| {
-                        panel.pinned = !panel.pinned
-                    }),
+                    colors
+                        .settings_section(tr::scene_options(), false)
+                        .child(colors.switch(
+                            "pinned",
+                            tr::pin(),
+                            self.pinned,
+                            cx,
+                            |panel, _, _| panel.pinned = !panel.pinned,
+                        ))
+                        .when_some(
+                            (id != 0).then_some(self.profile_position),
+                            |section, index| {
+                                section.child(
+                                    row()
+                                        .child(colors.small(tr::order()))
+                                        .child(div().flex_1())
+                                        .when(index > 0, |buttons| {
+                                            buttons.child(colors.glyph(
+                                                "earlier",
+                                                Icon::MoveUp,
+                                                tr::earlier(),
+                                                cx,
+                                                move |panel, _, _| {
+                                                    panel.profile_position = index.saturating_sub(1)
+                                                },
+                                            ))
+                                        })
+                                        .when(index + 1 < profiles.len(), |buttons| {
+                                            buttons.child(colors.glyph(
+                                                "later",
+                                                Icon::MoveDown,
+                                                tr::later(),
+                                                cx,
+                                                move |panel, _, _| {
+                                                    panel.profile_position = index + 1
+                                                },
+                                            ))
+                                        })
+                                        .child(colors.small(format!(
+                                            "{} / {}",
+                                            index + 1,
+                                            profiles.len()
+                                        ))),
+                                )
+                            },
+                        ),
                 )
-                .when_some((id != 0).then_some(self.profile_position), |body, index| {
-                    body.child(
-                        row()
-                            .child(colors.small(tr::order()))
-                            .child(div().flex_1())
-                            .when(index > 0, |buttons| {
-                                buttons.child(colors.glyph(
-                                    "earlier",
-                                    Icon::MoveUp,
-                                    tr::earlier(),
-                                    cx,
-                                    move |panel, _, _| {
-                                        panel.profile_position = index.saturating_sub(1)
-                                    },
-                                ))
-                            })
-                            .when(index + 1 < profiles.len(), |buttons| {
-                                buttons.child(colors.glyph(
-                                    "later",
-                                    Icon::MoveDown,
-                                    tr::later(),
-                                    cx,
-                                    move |panel, _, _| panel.profile_position = index + 1,
-                                ))
-                            })
-                            .child(colors.small(format!("{} / {}", index + 1, profiles.len()))),
-                    )
-                })
-                .child(self.editor_actions(id, colors, cx));
+                .child(self.editor_actions(id, colors, cx).pt(px(20.)));
         }
         let mut list = column().gap_0().child(colors.small(tr::scene_help()));
         for profile in profiles {
@@ -181,13 +197,13 @@ impl Panel {
                 .gap(px(12.))
                 .pl(px(6.))
                 .ml(px(-6.))
-                .py(px(10.))
+                .py(px(12.))
                 .child(Icon::scene(profile.builtin).view(colors.muted))
                 .child(
                     column()
                         .flex_1()
                         .min_w_0()
-                        .gap(px(2.))
+                        .gap(px(4.))
                         .child(
                             row()
                                 .child(
@@ -211,7 +227,7 @@ impl Panel {
                 );
             list = list.child(
                 row()
-                    .py(px(4.))
+                    .py(px(6.))
                     .border_b_1()
                     .border_color(colors.line)
                     .child(colors.list_item(edit))
@@ -224,7 +240,7 @@ impl Panel {
                     )),
             );
         }
-        list.child(row().pt(px(10.)).child(colors.add_button(
+        list.child(row().pt(px(14.)).child(colors.add_button(
             "new-profile",
             tr::new_profile(),
             false,
@@ -247,9 +263,11 @@ impl Panel {
             tr::lid_system()
         };
         column()
-            .gap(px(16.))
+            .gap_0()
             .child(
                 row()
+                    .w_full()
+                    .pb(px(20.))
                     .child(
                         if self.state.supply.charging {
                             Icon::Charging
@@ -261,64 +279,66 @@ impl Panel {
                     .child(colors.heading(self.state.supply.label())),
             )
             .child(
-                colors
-                    .section()
-                    .child(colors.heading(tr::home_options()))
-                    .child(
-                        colors.switch("manual-lid", tr::lid(), lid, cx, move |panel, _, _| {
-                            panel.send(lid_change.clone())
+                colors.settings_section(tr::home_options(), false).child(
+                    colors
+                        .switch_with_hint(
+                            "manual-lid",
+                            tr::lid(),
+                            tr::home_scope(),
+                            lid,
+                            cx,
+                            move |panel, _, _| panel.send(lid_change.clone()),
+                        )
+                        .when(manual.is_scene(), |section| {
+                            section.child(colors.small(tr::temporary_scene()))
                         }),
-                    )
-                    .child(colors.small(tr::home_scope()))
-                    .when(manual.is_scene(), |section| {
-                        section.child(colors.small(tr::temporary_scene()))
-                    }),
+                ),
+            )
+            .child(
+                colors.settings_section(tr::lid_behavior(), false).child(
+                    colors
+                        .switch_with_hint(
+                            "lid-ac",
+                            tr::lid_plugged_only(),
+                            lid_status,
+                            guard.lid_plugged_only,
+                            cx,
+                            move |panel, window, cx| {
+                                panel.change_protection(
+                                    Protection {
+                                        lid_plugged_only: !guard.lid_plugged_only,
+                                        ..guard
+                                    },
+                                    window,
+                                    cx,
+                                )
+                            },
+                        )
+                        .when(lid || taking_over || self.state.lid_pending, |section| {
+                            section.child(motion::reveal(
+                                column().child(colors.small(tr::ventilation())).when(
+                                    taking_over || self.state.lid_pending,
+                                    |body| {
+                                        body.child(colors.small(tr::restore_hint())).child(
+                                            row().child(colors.button(
+                                                "restore",
+                                                tr::restore_lid(),
+                                                false,
+                                                cx,
+                                                |panel, _, _| panel.send(Request::RestoreLid),
+                                            )),
+                                        )
+                                    },
+                                ),
+                                "lid-recovery",
+                                (0., 4.),
+                            ))
+                        }),
+                ),
             )
             .child(
                 colors
-                    .section()
-                    .child(colors.heading(tr::lid_behavior()))
-                    .child(colors.switch(
-                        "lid-ac",
-                        tr::lid_plugged_only(),
-                        guard.lid_plugged_only,
-                        cx,
-                        move |panel, window, cx| {
-                            panel.change_protection(
-                                Protection {
-                                    lid_plugged_only: !guard.lid_plugged_only,
-                                    ..guard
-                                },
-                                window,
-                                cx,
-                            )
-                        },
-                    ))
-                    .child(colors.small(lid_status))
-                    .when(lid || taking_over || self.state.lid_pending, |section| {
-                        section.child(motion::reveal(
-                            column().child(colors.small(tr::ventilation())).when(
-                                taking_over || self.state.lid_pending,
-                                |body| {
-                                    body.child(colors.small(tr::restore_hint()))
-                                        .child(row().child(colors.button(
-                                            "restore",
-                                            tr::restore_lid(),
-                                            false,
-                                            cx,
-                                            |panel, _, _| panel.send(Request::RestoreLid),
-                                        )))
-                                },
-                            ),
-                            "lid-recovery",
-                            (0., 4.),
-                        ))
-                    }),
-            )
-            .child(
-                colors
-                    .section()
-                    .child(colors.heading(tr::battery()))
+                    .settings_section(tr::battery(), false)
                     .child(colors.switch(
                         "only-ac",
                         tr::plugged_only(),

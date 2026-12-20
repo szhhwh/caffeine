@@ -300,11 +300,15 @@ impl Panel {
 
     pub(super) fn plan_editor(&self, colors: Palette, cx: &Context<Self>) -> Div {
         column()
-            .gap(px(16.))
-            .child(self.time_editor(colors, cx))
+            .gap_0()
             .child(
                 colors
-                    .section()
+                    .settings_section(tr::timing_options(), false)
+                    .child(self.time_editor(colors, cx)),
+            )
+            .child(
+                colors
+                    .settings_section(tr::behavior(), false)
                     .child(colors.switch(
                         "draft-display",
                         tr::screen(),
@@ -312,20 +316,24 @@ impl Panel {
                         cx,
                         |panel, _, _| panel.editor.display = !panel.editor.display,
                     ))
-                    .child(colors.switch(
-                        "draft-lid",
-                        tr::lid(),
-                        self.editor.lid,
-                        cx,
-                        |panel, _, _| panel.editor.lid = !panel.editor.lid,
-                    ))
-                    .when(self.editor.lid, |part| {
-                        part.child(motion::reveal(
-                            colors.small(tr::lid_warning()),
-                            "lid-notice",
-                            (0., 4.),
-                        ))
-                    }),
+                    .child(
+                        column()
+                            .gap(px(4.))
+                            .child(colors.switch(
+                                "draft-lid",
+                                tr::lid(),
+                                self.editor.lid,
+                                cx,
+                                |panel, _, _| panel.editor.lid = !panel.editor.lid,
+                            ))
+                            .when(self.editor.lid, |part| {
+                                part.child(motion::reveal(
+                                    colors.small(tr::lid_warning()),
+                                    "lid-notice",
+                                    (0., 4.),
+                                ))
+                            }),
+                    ),
             )
     }
 
@@ -402,9 +410,9 @@ impl Panel {
         let notify = settings.notify;
         let reduce = settings.reduce_motion;
         column()
-            .gap(px(16.))
+            .gap_0()
             .child(
-                column().child(colors.heading(tr::language())).child(
+                colors.settings_section(tr::language(), true).child(
                     colors.choices(
                         "languages",
                         Some(settings.language),
@@ -417,8 +425,7 @@ impl Panel {
             )
             .child(
                 colors
-                    .section()
-                    .child(colors.heading(tr::appearance()))
+                    .settings_section(tr::appearance(), false)
                     .child(
                         colors.choices(
                             "appearance",
@@ -443,31 +450,37 @@ impl Panel {
                         ))
                     }),
             )
-            .child(colors.section().child(colors.switch(
-                "autostart",
-                tr::startup(),
-                autostart,
-                cx,
-                move |panel, _, _| panel.send(Request::SetAutostart(!autostart)),
-            )))
             .child(
                 colors
-                    .section()
-                    .child(colors.heading(tr::home_options()))
-                    .child(
-                        colors.switch("notify", tr::notify(), notify, cx, move |panel, _, _| {
-                            panel.send(Request::SetNotify(!notify))
-                        }),
-                    )
-                    .child(colors.small(tr::notify_scope())),
+                    .settings_section(tr::startup_options(), false)
+                    .child(colors.switch(
+                        "autostart",
+                        tr::startup(),
+                        autostart,
+                        cx,
+                        move |panel, _, _| panel.send(Request::SetAutostart(!autostart)),
+                    ))
+                    .child(colors.switch_with_hint(
+                        "notify",
+                        tr::notify(),
+                        tr::notify_scope(),
+                        notify,
+                        cx,
+                        move |panel, _, _| panel.send(Request::SetNotify(!notify)),
+                    )),
+            )
+            .child(
+                colors.settings_section(tr::shortcuts(), false).child(
+                    column()
+                        .gap(px(4.))
+                        .child(colors.small(tr::tray_help()))
+                        .child(colors.small(tr::close_help())),
+                ),
             )
             .child(
                 colors
-                    .section()
-                    .child(colors.heading(tr::shortcuts()))
-                    .child(colors.small(tr::tray_help()))
-                    .child(colors.small(tr::close_help())),
+                    .small(concat!("Caffeine   /   ", env!("CARGO_PKG_VERSION")))
+                    .mt(px(20.)),
             )
-            .child(colors.small(concat!("Caffeine   /   ", env!("CARGO_PKG_VERSION"))))
     }
 }

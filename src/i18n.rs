@@ -140,6 +140,7 @@ catalog! {
     custom_scene => "自定义", "Custom";
     no_scene => "无场景", "No scene";
     scene_help => "点击名称编辑，点击播放按钮启动。场景会临时应用时长、屏幕和合盖设置，结束后恢复常用设置。", "Select a name to edit or press play to start. Scenes apply duration, display and lid settings until the session ends.";
+    scene_options => "场景选项", "Scene options";
     temporary_scene => "本次调整仅对当前任务生效。", "Changes apply only to the current session.";
     save_defaults => "调整将保存为常用设置，开关保持关闭。", "Saves your usual settings without turning on Keep awake.";
     rules => "自动化", "Automation";
@@ -151,6 +152,7 @@ catalog! {
     dark => "深色", "Dark";
     appearance => "外观", "Appearance";
     language => "语言", "Language";
+    startup_options => "启动与通知", "Startup and notifications";
     startup => "登录 Windows 后在托盘启动", "Start in the tray when I sign in to Windows";
     notify => "计时结束时通知我", "Notify me when the timer ends";
     shortcuts => "托盘操作", "Tray controls";
@@ -170,6 +172,8 @@ catalog! {
     custom => "自定义…", "Custom…";
     screen => "保持屏幕常亮", "Keep the display on";
     lid => "阻止合盖睡眠", "Stay awake with the lid closed";
+    behavior => "行为", "Behavior";
+    timing_options => "时间设置", "Timing";
     ventilation => "合盖运行时请保持散热，放入包内前请先结束任务。", "Keep vents clear with the lid closed. End the session before putting your laptop in a bag.";
     countdown => "倒计时", "Countdown";
     until => "指定时间", "End at";
@@ -218,6 +222,8 @@ catalog! {
     charging => "正在充电", "Charging";
     connected => "已连接电源", "Plugged in";
     on_battery => "电池供电", "On battery";
+    conditions => "触发条件", "Trigger conditions";
+    rule_options => "规则选项", "Rule options";
     unknown => "电源状态未知", "Power source unknown";
     need_ac => "开启了仅接电唤醒，请先接入电源", "Plug in to start a session under your power settings.";
     lid_need_ac => "合盖唤醒仅限接电时使用", "Plug in to keep the laptop awake with its lid closed.";

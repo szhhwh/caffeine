@@ -163,8 +163,16 @@ impl Panel {
         if let Some(target) = &picker.selected {
             return column().child(
                 row()
-                    .child(full_label("selected-process", target.name.clone()).flex_1())
-                    .child(colors.small(format!("PID {}", target.pid)).flex_shrink_0())
+                    .items_start()
+                    .gap(px(12.))
+                    .child(
+                        column()
+                            .gap(px(4.))
+                            .flex_1()
+                            .min_w_0()
+                            .child(full_label("selected-process", target.name.clone()))
+                            .child(colors.small(format!("PID {}", target.pid))),
+                    )
                     .child(colors.button("change-target", tr::reselect(), false, cx, Self::back)),
             );
         }
@@ -216,14 +224,19 @@ impl Panel {
                 )
                 .px(px(6.))
                 .mx(px(-6.))
-                .h(px(36.))
+                .h(px(52.))
                 .child(Icon::App.view(colors.muted))
                 .child(
-                    full_label(format!("process-{}", target.pid), target.name.clone())
+                    column()
+                        .gap(px(4.))
                         .flex_1()
-                        .min_w_0(),
+                        .min_w_0()
+                        .child(full_label(
+                            format!("process-{}", target.pid),
+                            target.name.clone(),
+                        ))
+                        .child(colors.small(format!("PID {}", target.pid))),
                 )
-                .child(colors.small(format!("PID {}", target.pid)))
                 .child(Icon::Next.view(colors.muted));
             content = content.child(colors.list_item(entry));
         }
@@ -470,124 +483,128 @@ impl Panel {
         let draft = &self.rules;
         let expanded = self.popup == Some(Popup::RuleProfiles);
         let profile_bounds = draft.profile_bounds.clone();
-        let profile_section =
+        let profile_picker = colors.picker(
             colors
-                .section()
-                .on_children_prepainted(move |children, window, _| {
-                    if let Some(&bounds) = children.first()
-                        && profile_bounds.replace(bounds) != bounds
-                        && expanded
-                    {
-                        window.request_animation_frame();
-                    }
-                });
-        column()
-            .gap_4()
-            .child(colors.heading(if id == 0 {
-                tr::new_rule()
-            } else {
-                tr::edit_rule()
-            }))
-            .child(colors.choices(
-                "conditions",
-                Some(draft.condition),
-                [
-                    (Condition::Connected, "on-ac", tr::ac_trigger()),
-                    (Condition::Displays, "on-display", tr::displays()),
-                    (Condition::Process, "on-process", tr::process()),
-                    (Condition::Schedule, "on-schedule", tr::schedule()),
-                ],
-                cx,
-                |condition, panel, _, _| {
-                    panel.rules.condition = condition;
-                    panel.message = None;
-                    panel.field_error = None;
-                },
-            ))
-            .when(draft.condition == Condition::Process, |part| {
-                part.child(motion::reveal(
-                    column()
-                        .child(draft.process.view(300., colors, self))
-                        .child(colors.small(tr::process_help())),
-                    "when-process",
-                    (0., 5.),
-                ))
-            })
-            .when(draft.condition == Condition::Schedule, |part| {
-                part.child(motion::reveal(
-                    column()
-                        .child(
-                            row()
-                                .child(draft.start.view(128., colors, self))
-                                .child("–")
-                                .child(draft.end.view(128., colors, self)),
-                        )
-                        .child(colors.small(tr::schedule_help()))
-                        .child(colors.switch(
-                            "weekdays",
-                            tr::weekdays_only(),
-                            draft.weekdays,
-                            cx,
-                            |panel, _, _| panel.rules.weekdays = !panel.rules.weekdays,
-                        )),
-                    "when-schedule",
-                    (0., 5.),
-                ))
-            })
-            .when(draft.condition != Condition::Connected, |part| {
-                part.child(colors.switch(
-                    "require-ac",
-                    tr::require_ac(),
-                    draft.require_ac,
+                .action(
+                    "rule-profiles",
+                    tr::run_profile(),
                     cx,
-                    |panel, _, _| panel.rules.require_ac = !panel.rules.require_ac,
-                ))
-            })
-            .child(
-                profile_section.child(
-                    row()
-                        .h(px(38.))
-                        .justify_between()
-                        .child(
-                            div()
-                                .debug_selector(|| "rule-profile-label".into())
-                                .child(tr::run_profile()),
-                        )
-                        .child(
-                            colors.picker(
-                                colors
-                                    .action(
-                                        "rule-profiles",
-                                        tr::run_profile(),
-                                        cx,
-                                        |panel, window, cx| {
-                                            panel.show(Popup::RuleProfiles, window, cx)
-                                        },
-                                    )
-                                    .h(px(38.)),
-                                full_label(
-                                    "rule-profile",
-                                    self.state
-                                        .settings
-                                        .profile(draft.profile)
-                                        .map(|profile| self.state.settings.profile_title(profile))
-                                        .unwrap_or_default(),
-                                )
-                                .min_w_0(),
-                                expanded,
-                            ),
-                        ),
-                ),
+                    |panel, window, cx| panel.show(Popup::RuleProfiles, window, cx),
+                )
+                .h(px(38.)),
+            full_label(
+                "rule-profile",
+                self.state
+                    .settings
+                    .profile(draft.profile)
+                    .map(|profile| self.state.settings.profile_title(profile))
+                    .unwrap_or_default(),
             )
-            .child(colors.switch(
-                "rule-enabled",
-                tr::enable_rule(),
-                draft.enabled,
-                cx,
-                |panel, _, _| panel.rules.enabled = !panel.rules.enabled,
-            ))
-            .child(colors.small(tr::rule_help()))
-            .child(self.editor_actions(id, colors, cx))
+            .min_w_0(),
+            expanded,
+        );
+        let profile_picker = div()
+            .on_children_prepainted(move |children, window, _| {
+                if let Some(&bounds) = children.first()
+                    && profile_bounds.replace(bounds) != bounds
+                    && expanded
+                {
+                    window.request_animation_frame();
+                }
+            })
+            .child(profile_picker);
+        let profile_row = row()
+            .h(px(52.))
+            .w_full()
+            .justify_between()
+            .child(
+                div()
+                    .debug_selector(|| "rule-profile-label".into())
+                    .child(tr::run_profile()),
+            )
+            .child(profile_picker);
+        let title = if id == 0 {
+            tr::new_rule()
+        } else {
+            tr::edit_rule()
+        };
+        column()
+            .child(colors.heading(title).pb(px(20.)))
+            .child(
+                colors
+                    .settings_section(tr::conditions(), true)
+                    .child(colors.choices(
+                        "conditions",
+                        Some(draft.condition),
+                        [
+                            (Condition::Connected, "on-ac", tr::ac_trigger()),
+                            (Condition::Displays, "on-display", tr::displays()),
+                            (Condition::Process, "on-process", tr::process()),
+                            (Condition::Schedule, "on-schedule", tr::schedule()),
+                        ],
+                        cx,
+                        |condition, panel, _, _| {
+                            panel.rules.condition = condition;
+                            panel.message = None;
+                            panel.field_error = None;
+                        },
+                    ))
+                    .when(draft.condition == Condition::Process, |part| {
+                        part.child(motion::reveal(
+                            column()
+                                .gap(px(12.))
+                                .child(draft.process.view(300., colors, self))
+                                .child(colors.small(tr::process_help())),
+                            "when-process",
+                            (0., 5.),
+                        ))
+                    })
+                    .when(draft.condition == Condition::Schedule, |part| {
+                        part.child(motion::reveal(
+                            column()
+                                .gap(px(12.))
+                                .child(
+                                    row()
+                                        .child(draft.start.view(128., colors, self))
+                                        .child("–")
+                                        .child(draft.end.view(128., colors, self)),
+                                )
+                                .child(colors.small(tr::schedule_help()))
+                                .child(colors.switch(
+                                    "weekdays",
+                                    tr::weekdays_only(),
+                                    draft.weekdays,
+                                    cx,
+                                    |panel, _, _| panel.rules.weekdays = !panel.rules.weekdays,
+                                )),
+                            "when-schedule",
+                            (0., 5.),
+                        ))
+                    }),
+            )
+            .child(
+                colors
+                    .settings_section(tr::rule_options(), false)
+                    .when(draft.condition != Condition::Connected, |part| {
+                        part.child(colors.switch(
+                            "require-ac",
+                            tr::require_ac(),
+                            draft.require_ac,
+                            cx,
+                            |panel, _, _| panel.rules.require_ac = !panel.rules.require_ac,
+                        ))
+                    })
+                    .child(profile_row)
+                    .child(colors.switch_with_hint(
+                        "rule-enabled",
+                        tr::enable_rule(),
+                        tr::rule_help(),
+                        draft.enabled,
+                        cx,
+                        |panel, _, _| panel.rules.enabled = !panel.rules.enabled,
+                    )),
+            )
+            .child(self.editor_actions(id, colors, cx).pt(px(20.)))
     }
 
     pub(super) fn automation(&self, colors: Palette, cx: &Context<Self>) -> Div {
@@ -606,7 +623,7 @@ impl Panel {
                         .child(Icon::Scenes.view(colors.muted))
                         .child(
                             column()
-                                .gap(px(3.))
+                                .gap(px(6.))
                                 .flex_1()
                                 .min_w_0()
                                 .child(colors.heading(tr::need_profile()))
@@ -637,7 +654,7 @@ impl Panel {
                 .gap(px(12.))
                 .child(
                     column()
-                        .gap(px(3.))
+                        .gap(px(6.))
                         .flex_1()
                         .min_w_0()
                         .child(colors.heading(tr::automation_overview()))
@@ -660,7 +677,7 @@ impl Panel {
                         .child(Icon::Rules.view(colors.muted))
                         .child(
                             column()
-                                .gap(px(3.))
+                                .gap(px(6.))
                                 .flex_1()
                                 .min_w_0()
                                 .child(colors.heading(tr::no_rules()))
@@ -702,14 +719,14 @@ impl Panel {
                 .flex_1()
                 .pl(px(6.))
                 .ml(px(-6.))
-                .py(px(4.))
+                .py(px(6.))
                 .gap(px(12.))
                 .child(Icon::trigger(&rule.trigger).view(colors.muted))
                 .child(
                     column()
                         .min_w_0()
                         .flex_1()
-                        .gap(px(3.))
+                        .gap(px(5.))
                         .child(
                             full_label(format!("rule-{id}"), trigger.clone())
                                 .font_weight(gpui::FontWeight::SEMIBOLD),
@@ -742,7 +759,7 @@ impl Panel {
                     .gap(px(10.))
                     .border_t_1()
                     .border_color(colors.line)
-                    .pt(px(10.))
+                    .pt(px(12.))
                     .child(colors.list_item(edit_row))
                     .child(colors.toggle(enabled, rule.enabled, false)),
             );

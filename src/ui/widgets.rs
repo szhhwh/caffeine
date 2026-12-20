@@ -348,17 +348,31 @@ impl Palette {
 
     pub fn section(self) -> Div {
         column()
-            .pt(px(12.))
-            .gap(px(8.))
+            .pt(px(16.))
+            .gap(px(12.))
+            .pb(px(4.))
             .border_t_1()
             .border_color(self.line)
             .flex_shrink_0()
     }
 
+    pub fn settings_section(self, title: impl Into<SharedString>, first: bool) -> Div {
+        column()
+            .gap(px(12.))
+            .w_full()
+            .flex_shrink_0()
+            .pb(px(12.))
+            .when(first, |section| section.pt(px(4.)))
+            .when(!first, |section| {
+                section.pt(px(20.)).border_t_1().border_color(self.line)
+            })
+            .child(self.heading(title))
+    }
+
     pub fn small(self, text: impl Into<SharedString>) -> Div {
         div()
             .text_size(px(13.))
-            .line_height(px(19.))
+            .line_height(px(20.))
             .min_w_0()
             .text_color(self.muted)
             .child(text.into())
@@ -368,6 +382,7 @@ impl Palette {
         div()
             .font_weight(FontWeight::SEMIBOLD)
             .text_size(px(16.))
+            .line_height(px(22.))
             .child(text.into())
     }
 
@@ -508,11 +523,11 @@ impl Palette {
                             gpui::Toggled::False
                         })
                         .px(px(10.))
-                        .h(px(34.))
+                        .h(px(36.))
                         .max_w_full()
                         .justify_center()
                         .font_weight(FontWeight::MEDIUM)
-                        .child(div().truncate().child(label));
+                        .child(div().mx(px(-10.)).truncate().child(label));
                     let target = Target::Choice {
                         handle: group[position].1.clone(),
                         stop: position == index.unwrap_or(0),
@@ -541,7 +556,7 @@ impl Palette {
         row()
             .justify_between()
             .min_h(px(36.))
-            .py(px(6.))
+            .py(px(8.))
             .child(
                 div()
                     .debug_selector(move || format!("{id}-label"))
@@ -550,5 +565,20 @@ impl Palette {
                     .child(label),
             )
             .child(self.toggle(control, selected, false))
+    }
+
+    pub fn switch_with_hint(
+        self,
+        id: &'static str,
+        label: &'static str,
+        hint: impl Into<SharedString>,
+        selected: bool,
+        cx: &Context<Panel>,
+        action: impl Fn(&mut Panel, &mut Window, &mut Context<Panel>) + 'static,
+    ) -> Div {
+        column()
+            .gap(px(4.))
+            .child(self.switch(id, label, selected, cx, action))
+            .child(self.small(hint))
     }
 }

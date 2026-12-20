@@ -379,6 +379,13 @@ fn list_rows_choices_and_validation_feedback(cx: &mut TestAppContext) {
         change_page(&panel, view, Page::Settings);
         assert_eq!(control_fill(view, "theme-System"), None);
         assert_eq!(control_fill(view, "language-System"), None);
+        draw(view, 200);
+        let language = view.debug_bounds("language-System").unwrap();
+        let theme = view.debug_bounds("theme-System").unwrap();
+        let autostart_label = view.debug_bounds("autostart-label").unwrap();
+        let notify_label = view.debug_bounds("notify-label").unwrap();
+        assert_eq!(language.left(), theme.left());
+        assert_eq!(autostart_label.left(), notify_label.left());
         click(view, "notify");
         draw(view, 100);
         change_page(&panel, view, Page::Power);
