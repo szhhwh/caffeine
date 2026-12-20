@@ -542,8 +542,13 @@ impl Palette {
             .justify_between()
             .min_h(px(36.))
             .py(px(6.))
-            .px(px(4.))
-            .child(div().flex_1().min_w_0().child(label))
+            .child(
+                div()
+                    .debug_selector(move || format!("{id}-label"))
+                    .flex_1()
+                    .min_w_0()
+                    .child(label),
+            )
             .child(self.toggle(control, selected, false))
     }
 }

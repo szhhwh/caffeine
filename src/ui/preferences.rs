@@ -179,7 +179,8 @@ impl Panel {
                 )
                 .flex_1()
                 .gap(px(12.))
-                .px(px(6.))
+                .pl(px(6.))
+                .ml(px(-6.))
                 .py(px(10.))
                 .child(Icon::scene(profile.builtin).view(colors.muted))
                 .child(

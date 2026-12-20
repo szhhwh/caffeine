@@ -448,6 +448,7 @@ pub(super) fn toggle(
         .w(px(width))
         .h(px(height))
         .rounded_full()
+        .debug_selector(|| "switch-track".into())
         .with_spring(
             "track",
             SpringAnimation::new(SWITCH).to(target).with_epsilon(0.003),

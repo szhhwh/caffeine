@@ -215,6 +215,7 @@ impl Panel {
                     },
                 )
                 .px(px(6.))
+                .mx(px(-6.))
                 .h(px(36.))
                 .child(Icon::App.view(colors.muted))
                 .child(
@@ -547,7 +548,11 @@ impl Panel {
                     row()
                         .h(px(38.))
                         .justify_between()
-                        .child(div().child(tr::run_profile()))
+                        .child(
+                            div()
+                                .debug_selector(|| "rule-profile-label".into())
+                                .child(tr::run_profile()),
+                        )
                         .child(
                             colors.picker(
                                 colors
@@ -648,7 +653,8 @@ impl Panel {
                     move |panel, window, cx| panel.edit_rule(Some(&edit), window, cx),
                 )
                 .flex_1()
-                .px(px(6.))
+                .pl(px(6.))
+                .ml(px(-6.))
                 .py(px(8.))
                 .gap(px(12.))
                 .child(Icon::trigger(&rule.trigger).view(colors.muted))
@@ -681,7 +687,8 @@ impl Panel {
                     cx,
                     move |panel, _, _| panel.send(Request::SaveRule(toggle.clone())),
                 )
-                .p(px(6.));
+                .p(px(6.))
+                .mr(px(-6.));
             list = list.child(
                 row()
                     .border_t_1()

@@ -78,7 +78,6 @@ impl Panel {
             .justify_center();
         let hero = row()
             .justify_between()
-            .px(px(8.))
             .h(height)
             .child(
                 column()
@@ -164,11 +163,15 @@ impl Panel {
                     panel.navigate(target, window, cx)
                 })
                 .h(px(detail_height))
-                .px(px(8.))
                 .text_color(color)
                 .text_size(px(13.))
                 .child(symbol.view(color))
-                .child(full_label(format!("{id}-text"), text).flex_1().min_w_0());
+                .child(
+                    full_label(format!("{id}-text"), text)
+                        .debug_selector(move || format!("{id}-text"))
+                        .flex_1()
+                        .min_w_0(),
+                );
             let detail = motion::respond(
                 detail,
                 colors,

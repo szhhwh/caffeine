@@ -1138,3 +1138,122 @@ fn compact_panel_navigation_and_transitions(cx: &mut TestAppContext) {
     view.run_until_parked();
     panel.update(view, |panel, _| assert_eq!(panel.page, Page::Home));
 }
+
+#[gpui::test]
+fn content_controls_share_one_alignment_grid(cx: &mut TestAppContext) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    let _guard = PANEL_TEST.lock().unwrap();
+    cx.update(gpui_component::init);
+    cx.update(popup::init);
+    let (commands, _requests) = async_channel::bounded(64);
+    let (publish, updates) = async_channel::bounded(1);
+    let mut snapshot = Snapshot::default();
+    snapshot.settings.reduce_motion = true;
+    snapshot.settings.rules.push(crate::automation::Rule {
+        id: 7,
+        trigger: crate::automation::Trigger::Connected,
+        profile: 1,
+        require_ac: false,
+        enabled: true,
+    });
+    let mut task = crate::automation::Task {
+        id: 90,
+        label: "Working".into(),
+        rule: None,
+        session: Default::default(),
+    };
+    task.session.start(Plan::default()).unwrap();
+    snapshot.tasks.push(task);
+    let mut entity = None;
+    let (_, view) = cx.add_window_view(|window, cx| {
+        let panel = cx.new(|cx| Panel::new(snapshot.clone(), commands, updates, window, cx));
+        entity = Some(panel.clone());
+        Root::new(panel, window, cx)
+    });
+    let panel = entity.unwrap();
+    view.simulate_resize(size(px(460.), px(720.)));
+    view.update(|window, _| window.activate_window());
+    view.run_until_parked();
+    publish_state(&publish, &snapshot, view);
+
+    let left = px(25.);
+    let right = px(435.);
+    let bounds = |view: &mut VisualTestContext, selector: &'static str| {
+        view.debug_bounds(selector)
+            .unwrap_or_else(|| panic!("missing bounds for {selector}"))
+    };
+
+    assert_eq!(bounds(view, "home-status").left(), left);
+    assert_eq!(bounds(view, "duration").right(), right);
+    assert_eq!(bounds(view, "display").right(), right);
+    assert_eq!(bounds(view, "scene").right(), right);
+    assert_eq!(bounds(view, "toggle").right(), right);
+    assert_eq!(bounds(view, "task-detail").left(), left);
+    assert_eq!(bounds(view, "task-detail").right(), right);
+    assert_eq!(bounds(view, "task-detail-text").left(), left + px(25.));
+
+    change_page(&panel, view, Page::Settings);
+    assert_eq!(bounds(view, "theme-System").left(), left);
+    for (label, control) in [
+        ("reduce-motion-label", "reduce-motion"),
+        ("autostart-label", "autostart"),
+        ("notify-label", "notify"),
+    ] {
+        assert_eq!(bounds(view, label).left(), left, "{label}");
+        assert_eq!(bounds(view, control).right(), right, "{control}");
+        assert_eq!(bounds(view, "switch-track").right(), right);
+    }
+
+    change_page(&panel, view, Page::Power);
+    for (label, control) in [
+        ("manual-lid-label", "manual-lid"),
+        ("lid-ac-label", "lid-ac"),
+        ("only-ac-label", "only-ac"),
+    ] {
+        assert_eq!(bounds(view, label).left(), left, "{label}");
+        assert_eq!(bounds(view, control).right(), right, "{control}");
+        assert_eq!(bounds(view, "switch-track").right(), right);
+    }
+
+    change_page(&panel, view, Page::Profiles);
+    assert_eq!(bounds(view, "edit-1").left(), left - px(6.));
+    assert_eq!(bounds(view, "run-1").right(), right);
+    assert_eq!(bounds(view, "new-profile").left(), left);
+    view.update(|window, cx| {
+        panel.update(cx, |panel, cx| panel.edit_profile(1, window, cx));
+    });
+    draw(view, 200);
+    for (label, control) in [
+        ("draft-display-label", "draft-display"),
+        ("draft-lid-label", "draft-lid"),
+        ("pinned-label", "pinned"),
+    ] {
+        assert_eq!(bounds(view, label).left(), left, "{label}");
+        assert_eq!(bounds(view, control).right(), right, "{control}");
+        assert_eq!(bounds(view, "switch-track").right(), right);
+    }
+    assert_eq!(bounds(view, "save-profile").left(), left);
+
+    change_page(&panel, view, Page::Automation);
+    assert_eq!(bounds(view, "new-rule").right(), right);
+    assert_eq!(bounds(view, "edit-rule-7").left(), left - px(6.));
+    assert_eq!(bounds(view, "toggle-rule-7").right(), right + px(6.));
+    assert_eq!(bounds(view, "switch-track").right(), right);
+
+    click(view, "new-rule");
+    click(view, "on-display");
+    draw(view, 200);
+    assert_eq!(bounds(view, "rule-profile-label").left(), left);
+    for (label, control) in [
+        ("require-ac-label", "require-ac"),
+        ("rule-enabled-label", "rule-enabled"),
+    ] {
+        assert_eq!(bounds(view, label).left(), left, "{label}");
+        assert_eq!(bounds(view, control).right(), right, "{control}");
+        assert_eq!(bounds(view, "switch-track").right(), right);
+    }
+    assert_eq!(bounds(view, "rule-profiles").right(), right);
+    assert_eq!(bounds(view, "save-rule").left(), left);
+}
