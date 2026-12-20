@@ -1181,6 +1181,10 @@ fn content_controls_share_one_alignment_grid(cx: &mut TestAppContext) {
     view.simulate_resize(size(px(460.), px(720.)));
     view.update(|window, _| window.activate_window());
     view.run_until_parked();
+    panel.update(view, |panel, cx| {
+        panel.system_reduced = false;
+        cx.notify();
+    });
     publish_state(&publish, &snapshot, view);
 
     let left = px(25.);
