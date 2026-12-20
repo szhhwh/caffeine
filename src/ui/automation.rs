@@ -601,18 +601,15 @@ impl Panel {
                     |panel, window, cx| panel.open_child(Page::Profiles, window, cx),
                 )));
         }
-        let mut list = column().gap(px(12.)).child(
-            row()
-                .justify_between()
-                .child(colors.small(tr::independent()).flex_1())
-                .child(colors.add_button(
-                    "new-rule",
-                    tr::new_rule(),
-                    true,
-                    cx,
-                    |panel, window, cx| panel.edit_rule(None, window, cx),
-                )),
-        );
+        let mut list = column()
+            .gap(px(12.))
+            .child(row().justify_end().child(colors.add_button(
+                "new-rule",
+                tr::new_rule(),
+                true,
+                cx,
+                |panel, window, cx| panel.edit_rule(None, window, cx),
+            )));
         if settings.rules.is_empty() {
             list = list.child(
                 colors

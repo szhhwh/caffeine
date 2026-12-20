@@ -100,7 +100,7 @@ macro_rules! templates {
 catalog! {
     home_options => "首页与托盘", "Home and tray";
     home_scope => "跟随应用和自动化规则使用各自的合盖设置。", "Linked apps and rules use their own lid settings.";
-    notify_scope => "跟随应用和自动化任务结束时不通知。", "Excludes linked apps and automation rules.";
+    notify_scope => "只有首页、托盘和场景的计时结束时会通知。", "Only timers from Home, the tray, or a scene notify you when they end.";
     leave_editor => "放弃并前往", "Discard and go";
     order => "场景顺序", "Scene order";
     earlier => "向上移动", "Move up";
@@ -129,7 +129,7 @@ catalog! {
     power_lid => "电源与合盖", "Power & lid";
     preferences => "偏好设置", "Preferences";
     quit_app => "退出 Caffeine", "Quit Caffeine";
-    quit_help => "退出会保留定时任务进度，结束不限时任务和其他任务，并恢复合盖设置。只想关闭窗口，请用右上角的关闭按钮。", "Quitting preserves timed progress, ends unlimited and other sessions, and restores lid settings. Close the window to keep Caffeine running.";
+    quit_help => "退出会保留定时任务进度，结束不限时任务、跟随应用和自动化任务，并恢复合盖设置。只想关闭窗口，请用右上角的关闭按钮。", "Quitting preserves progress for timed sessions, ends unlimited, linked-app, and automated sessions, and restores lid settings. To close only the window, use the close button in the top-right corner.";
     reduced => "减少动画", "Reduce motion";
     reduced_os => "Windows 已关闭动画效果", "Windows animations are disabled.";
     title => "Caffeine · 控制中心", "Caffeine · Control Center";
@@ -140,7 +140,7 @@ catalog! {
     custom_scene => "自定义", "Custom";
     no_scene => "无场景", "No scene";
     scene_help => "点击名称编辑，点击播放按钮启动。场景会临时应用时长、屏幕和合盖设置，结束后恢复常用设置。", "Select a name to edit or press play to start. Scenes apply duration, display and lid settings until the session ends.";
-    temporary_scene => "本次调整不会改动场景或常用设置。", "Changes apply only to this session.";
+    temporary_scene => "本次调整仅对当前任务生效。", "Changes apply only to the current session.";
     save_defaults => "调整将保存为常用设置，开关保持关闭。", "Saves your usual settings without turning on Keep awake.";
     rules => "自动化", "Automation";
     minimize => "最小化", "Minimize";
@@ -157,7 +157,7 @@ catalog! {
     notify => "计时结束时通知我", "Notify me when the timer ends";
     shortcuts => "托盘操作", "Tray controls";
     tray_help => "左键开启或结束不限时任务，暂停或继续定时任务。中键续杯 15 分钟，右键查看更多操作。", "Left-click to start or end unlimited sessions, or pause and resume timed sessions. Middle-click adds 15 minutes. Right-click shows more options.";
-    close_help => "关闭控制中心后，后台仍会运行。要释放全部唤醒请求，请从托盘菜单退出。", "Closing the control center keeps Caffeine running. Quit from the tray to release all wake requests.";
+    close_help => "关闭窗口后 Caffeine 会继续在托盘运行。如需彻底退出，请从托盘菜单选择「退出」。", "Closing the window keeps Caffeine running in the tray. To quit completely, choose “Quit” from the tray menu.";
     open => "打开控制中心", "Open control center";
     autostart => "登录时启动", "Start at sign-in";
     quit => "退出", "Quit";
@@ -180,7 +180,7 @@ catalog! {
     minutes => "分钟", "minutes";
     end => "结束时刻", "End time";
     local => "本地时间", "Local time";
-    fixed_hint => "使用 24 小时制。若今天的时刻已过，将在明天结束。暂停不会顺延截止时间。", "Use 24-hour time. A time that has passed means tomorrow. Pausing does not move the end time.";
+    fixed_hint => "使用 24 小时制。若今天的时刻已过，将在明天结束。暂停后截止时间不变。", "Use 24-hour time. A time that has passed means tomorrow. Pausing does not change the end time.";
     lid_warning => "运行时会临时修改合盖设置，请保持设备通风。", "This temporarily changes the lid setting. Keep the laptop ventilated.";
     start_binding => "开始跟随", "Link and start";
     replace => "切换并启动", "Switch and start";
@@ -216,7 +216,7 @@ catalog! {
     lid_plugged_only => "仅接通电源时允许合盖唤醒", "Allow closed-lid sessions only when plugged in";
     lid_behavior => "合盖行为", "Lid behavior";
     restore_lid => "恢复系统设置", "Restore lid settings";
-    restore_hint => "合盖任务全部结束或程序退出时会恢复原方案。若程序异常中断，下次启动时会重试恢复。", "The last closed-lid session restores your settings when it ends. Caffeine also restores them on exit and retries after an unexpected shutdown.";
+    restore_hint => "合盖任务全部结束或退出 Caffeine 后会自动恢复原设置；若上次未恢复成功，可点击下方按钮重试。", "Lid settings return to normal when all closed-lid sessions end or Caffeine exits. If they weren't restored last time, use the button below to try again.";
     charging => "正在充电", "Charging";
     connected => "已连接电源", "Plugged in";
     on_battery => "电池供电", "On battery";
@@ -227,7 +227,7 @@ catalog! {
     process_hint => "进程名或 PID", "Process name or PID";
     name_hint => "进程名，例如 blender.exe", "Process name, e.g. blender.exe";
     start_hint => "开始 HH:MM", "Start HH:MM";
-    bind_help => "跟随应用会独立保持唤醒，直到所选进程退出或计时结束。", "Keeps the computer awake independently until the selected process exits or the timer ends.";
+    bind_help => "开始跟随后，所选应用运行期间会保持唤醒，进程退出或计时结束后自动结束。", "Once linked, Caffeine keeps your computer awake while the selected app runs. The session ends when the process exits or the timer ends.";
     refresh => "搜索 / 刷新", "Search / Refresh";
     searching => "正在读取进程…", "Loading processes…";
     reselect => "重新选择", "Change";
@@ -254,7 +254,6 @@ catalog! {
     save_rule => "保存规则", "Save rule";
     need_profile => "先创建一个场景，再设置触发条件。", "Create a scene before adding a rule.";
     to_profiles => "前往场景", "Go to scenes";
-    independent => "各条规则独立运行，停止一条不会结束其他任务。", "Stopping one rule leaves other sessions running.";
     no_rules => "还没有自动化规则", "No automation rules yet";
     example => "例如，连接第二块屏幕时启动会议演示，断开后自动结束。", "For example, start a presentation when you connect a second display and end it when you disconnect.";
     disabled => "已停用", "Disabled";
@@ -271,11 +270,11 @@ catalog! {
     too_many => "同时运行的任务过多", "Too many sessions are running.";
     process_error => "无法读取进程列表", "Could not read the process list.";
     process_gone => "目标进程已退出或无法访问", "The process exited or is inaccessible.";
-    process_time => "无法核对进程创建时间", "Could not verify when the process started.";
+    process_time => "无法确认进程状态，请刷新列表后重试", "Could not verify the process state. Refresh the list and try again.";
     process_changed => "目标进程已更换或退出，请刷新列表", "The process changed or exited. Refresh the list.";
     busy => "后台繁忙，请重试", "The background process is busy. Try again.";
-    too_large => "控制中心消息过长", "Control center message is too large.";
-    disconnected => "控制中心已断开连接或消息过长", "Control center disconnected or message too large.";
+    too_large => "操作内容过长，请重试", "The request is too large. Try again.";
+    disconnected => "与后台的连接已断开，请重试", "Lost connection to the background process. Try again.";
     window_failed => "控制中心未能打开，请检查图形驱动后重试。", "The control center could not open. Check your graphics driver and try again.";
     restart => "请重启 Caffeine 重新加载配置", "Restart Caffeine to reload settings.";
     registering => "无法注册窗口类", "Could not register the window class.";
@@ -307,8 +306,8 @@ catalog! {
     duration_overflow => "时长过大", "Duration is too long.";
     wake_error => "Windows 未接受唤醒请求", "Windows did not accept the wake request.";
     scheme_changed => "电源方案或合盖设置已更改，已中断合盖任务", "The power plan or lid settings changed. Closed-lid sessions were interrupted.";
-    backup_error => "合盖备份无效", "Invalid lid settings backup.";
-    backup_path => "合盖备份路径无效", "Invalid lid backup path.";
+    backup_error => "保存的合盖设置无效", "The saved lid settings are invalid.";
+    backup_path => "无法保存合盖恢复信息", "Could not save the lid recovery data.";
 }
 
 templates! {
@@ -331,7 +330,7 @@ templates! {
     config_load(error) => "无法读取 settings.json：{error}", "Could not read settings.json: {error}";
     config_migrate(error) => "无法迁移旧配置：{error}", "Could not migrate old settings: {error}";
     config_save(error) => "无法保存配置：{error}", "Could not save settings: {error}";
-    backup_cleanup(error) => "无法清理合盖备份：{error}", "Could not remove the lid backup: {error}";
+    backup_cleanup(error) => "无法清理合盖恢复文件：{error}", "Could not remove the lid recovery file: {error}";
     ac_error(error) => "接电 · {error}", "AC · {error}";
     dc_error(error) => "电池 · {error}", "Battery · {error}";
     scheme_error(error) => "应用方案 · {error}", "Apply power plan · {error}";
