@@ -681,7 +681,7 @@ checksum = "cd17eb909a8c6a894926bfcc3400a4bb0e732f5a57d37b1f14e8b29e329bace8"
 
 [[package]]
 name = "caffeine"
-version = "4.1.0"
+version = "4.1.1"
 dependencies = [
  "async-channel",
  "chrono",
