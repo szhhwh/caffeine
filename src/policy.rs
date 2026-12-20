@@ -1,4 +1,4 @@
-use crate::{i18n as tr, mode::Plan};
+use crate::i18n as tr;
 use serde::{Deserialize, Serialize};
 use windows_sys::Win32::{
     Foundation::HWND,
@@ -92,7 +92,6 @@ impl Supply {
 pub(crate) struct Protection {
     pub threshold: u8,
     pub plugged_only: bool,
-    pub lid_plugged_only: bool,
 }
 
 impl Default for Protection {
@@ -100,34 +99,21 @@ impl Default for Protection {
         Self {
             threshold: 20,
             plugged_only: false,
-            lid_plugged_only: true,
         }
     }
 }
 
 impl Protection {
     pub fn obsolete_warning(self, supply: Supply, error: &str) -> bool {
-        [tr::need_ac(), tr::lid_need_ac(), tr::low_battery()].contains(&error)
-            && [false, true].into_iter().all(|lid| {
-                self.block(
-                    supply,
-                    Plan {
-                        lid,
-                        ..Plan::default()
-                    },
-                ) != Some(error)
-            })
+        [tr::need_ac(), tr::low_battery()].contains(&error) && self.block(supply) != Some(error)
     }
 
-    pub fn block(self, supply: Supply, plan: Plan) -> Option<&'static str> {
+    pub fn block(self, supply: Supply) -> Option<&'static str> {
         if supply.ac == Some(true) {
             return None;
         }
         if self.plugged_only {
             return Some(tr::need_ac());
-        }
-        if plan.lid && self.lid_plugged_only {
-            return Some(tr::lid_need_ac());
         }
         if self.threshold > 0
             && supply
@@ -152,22 +138,15 @@ mod tests {
             percent: Some(20),
             charging: false,
         };
-        let plan = Plan::default();
-        assert!(protection.block(supply, plan).is_some());
+        assert!(protection.block(supply).is_some());
         supply.percent = None;
-        assert!(protection.block(supply, plan).is_none());
-        assert!(
-            protection
-                .block(supply, Plan { lid: true, ..plan })
-                .is_some()
-        );
+        assert!(protection.block(supply).is_none());
         protection.plugged_only = true;
-        assert!(protection.block(Supply::default(), plan).is_some());
+        assert!(protection.block(Supply::default()).is_some());
         supply.ac = Some(true);
         supply.percent = Some(1);
-        assert!(protection.block(supply, plan).is_none());
+        assert!(protection.block(supply).is_none());
         assert!(protection.obsolete_warning(supply, tr::need_ac()));
-        assert!(protection.obsolete_warning(supply, tr::lid_need_ac()));
         assert!(protection.obsolete_warning(supply, tr::low_battery()));
         assert!(!protection.obsolete_warning(supply, tr::read_only("test").as_str()));
     }

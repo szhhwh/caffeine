@@ -340,24 +340,20 @@ impl App {
         if !request.matches_manual(&settings.manual) {
             return Err(tr::session_changed().into());
         }
-        let candidate = match &request {
-            Request::Bind(_, plan) => Some(*plan),
-            Request::Profile(id, expected, ..) => {
-                if settings.profile(*id)?.plan != *expected {
-                    return Err(tr::session_changed().into());
-                }
-                Some(*expected)
-            }
-            Request::SetActive(true, _) | Request::Resume(_) => Some(settings.manual.plan),
-            Request::SetLid(true, ..) if settings.manual.active => Some(crate::mode::Plan {
-                lid: true,
-                ..settings.manual.plan
-            }),
-            _ => None,
-        };
-        if let Some(reason) =
-            candidate.and_then(|plan| settings.protection.block(self.state.supply, plan))
+        if let Request::Profile(id, expected, ..) = &request
+            && settings.profile(*id)?.plan != *expected
         {
+            return Err(tr::session_changed().into());
+        }
+        let starts_session = match &request {
+            Request::Bind(..)
+            | Request::Profile(..)
+            | Request::SetActive(true, _)
+            | Request::Resume(_) => true,
+            Request::SetLid(true, ..) => settings.manual.active,
+            _ => false,
+        };
+        if starts_session && let Some(reason) = settings.protection.block(self.state.supply) {
             return Err(reason.into());
         }
         let manual = &mut settings.manual;
@@ -455,10 +451,8 @@ impl App {
         }
         let manual = &self.state.settings.manual;
         let desired = self.engine.desired(manual);
-        let protection = self.state.settings.protection;
         if desired.is_some_and(|plan| plan.lid) {
-            self.lid
-                .enable(!protection.plugged_only && !protection.lid_plugged_only)?;
+            self.lid.enable()?;
             self.lid_recovery.resolved(&mut self.state.error);
         } else if self.state.effective.is_some_and(|plan| plan.lid) {
             self.restore_lid();

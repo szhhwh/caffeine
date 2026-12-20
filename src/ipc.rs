@@ -45,13 +45,13 @@ impl SessionSelection {
 
     pub fn blocked(manual: &Session, tasks: &[Task], supply: Supply, guard: Protection) -> Self {
         Self {
-            manual: (manual.active && guard.block(supply, manual.plan).is_some())
+            manual: (manual.active && guard.block(supply).is_some())
                 .then_some((manual.generation, true)),
-            tasks: tasks
-                .iter()
-                .filter(|task| guard.block(supply, task.session.plan).is_some())
-                .map(|task| task.id)
-                .collect(),
+            tasks: if guard.block(supply).is_some() {
+                tasks.iter().map(|task| task.id).collect()
+            } else {
+                Vec::new()
+            },
         }
     }
 }
@@ -413,8 +413,10 @@ mod tests {
         let before = state.sessions();
         state.tasks[0].id = 2;
         assert_ne!(before, state.sessions());
-        assert_eq!(state.affected(Protection::default()).tasks, vec![2]);
+        assert!(state.affected(Protection::default()).tasks.is_empty());
         assert!(state.affected(Protection::default()).manual.is_none());
+        state.supply.percent = Some(10);
+        assert_eq!(state.affected(Protection::default()), state.sessions());
         let plugged = Protection {
             plugged_only: true,
             ..Protection::default()

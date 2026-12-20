@@ -93,7 +93,6 @@ struct PowerSettings {
     scheme: Guid,
     ac: u32,
     dc: u32,
-    manage_dc: bool,
 }
 
 impl LidSleepBlocker {
@@ -114,19 +113,15 @@ impl LidSleepBlocker {
             && self.enabled
             && (active_scheme()? != saved.scheme
                 || read_lid_action(saved.scheme, false)? != 0
-                || (saved.manage_dc && read_lid_action(saved.scheme, true)? != 0))
+                || read_lid_action(saved.scheme, true)? != 0)
         {
             return Err(tr::scheme_changed().into());
         }
         Ok(())
     }
 
-    pub(crate) fn enable(&mut self, manage_dc: bool) -> Result<(), String> {
-        if self.enabled
-            && self
-                .saved
-                .is_some_and(|settings| settings.manage_dc == manage_dc)
-        {
+    pub(crate) fn enable(&mut self) -> Result<(), String> {
+        if self.enabled {
             return Ok(());
         }
         self.restore()?;
@@ -135,15 +130,12 @@ impl LidSleepBlocker {
             scheme,
             ac: read_lid_action(scheme, false)?,
             dc: read_lid_action(scheme, true)?,
-            manage_dc,
         };
         self.write_backup(saved)?;
         self.saved = Some(saved);
         let result = (|| {
             write_lid_action(scheme, false, 0)?;
-            if manage_dc {
-                write_lid_action(scheme, true, 0)?;
-            }
+            write_lid_action(scheme, true, 0)?;
             apply_scheme(scheme)
         })();
         if result.is_err() {
@@ -190,8 +182,8 @@ impl LidSleepBlocker {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         let temporary = self.backup_path.with_extension("tmp");
         let content = format!(
-            "scheme={}\nac={}\ndc={}\nmanage_dc={}\n",
-            settings.scheme, settings.ac, settings.dc, settings.manage_dc
+            "scheme={}\nac={}\ndc={}\n",
+            settings.scheme, settings.ac, settings.dc
         );
         fs::write(&temporary, content).map_err(|error| error.to_string())?;
         fs::rename(temporary, &self.backup_path).map_err(|error| error.to_string())
@@ -203,7 +195,6 @@ impl LidSleepBlocker {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error.to_string()),
         };
-        let mut manage_dc = true;
         let mut scheme = None;
         let mut ac = None;
         let mut dc = None;
@@ -214,17 +205,12 @@ impl LidSleepBlocker {
                 ac = value.parse::<u32>().ok();
             } else if let Some(value) = line.strip_prefix("dc=") {
                 dc = value.parse::<u32>().ok();
-            } else if let Some(value) = line.strip_prefix("manage_dc=") {
-                manage_dc = value.parse().map_err(|_| tr::backup_error())?;
             }
         }
         match (scheme, ac, dc) {
-            (Some(scheme), Some(ac), Some(dc)) if ac < 4 && dc < 4 => Ok(Some(PowerSettings {
-                scheme,
-                ac,
-                dc,
-                manage_dc,
-            })),
+            (Some(scheme), Some(ac), Some(dc)) if ac < 4 && dc < 4 => {
+                Ok(Some(PowerSettings { scheme, ac, dc }))
+            }
             _ => Err(tr::backup_error().into()),
         }
     }
@@ -239,9 +225,7 @@ fn restore_actions(
     if let Err(error) = restore(false, saved.ac) {
         errors.push(tr::ac_error(error));
     }
-    if saved.manage_dc
-        && let Err(error) = restore(true, saved.dc)
-    {
+    if let Err(error) = restore(true, saved.dc) {
         errors.push(tr::dc_error(error));
     }
     if let Err(error) = apply() {
@@ -389,7 +373,6 @@ mod tests {
             scheme: LID_ACTION,
             ac: 1,
             dc: 2,
-            manage_dc: true,
         };
         let mut writes = Vec::new();
         let error = restore_actions(
@@ -409,21 +392,17 @@ mod tests {
     }
 
     #[test]
-    fn lid_backups_respect_ac_only_and_legacy_modes() {
+    fn lid_backups_round_trip_and_reject_invalid_content() {
         let path = std::env::temp_dir().join(format!("caffeine-lid-{}.txt", std::process::id()));
         let blocker = LidSleepBlocker::new(path.clone());
         let saved = PowerSettings {
             scheme: LID_ACTION,
             ac: 1,
             dc: 2,
-            manage_dc: false,
         };
         blocker.write_backup(saved).unwrap();
         let backup = blocker.read_backup().unwrap().unwrap();
-        assert!(!backup.manage_dc);
-        assert_eq!((backup.ac, backup.dc), (1, 2));
-        fs::write(&path, format!("scheme={LID_ACTION}\nac=1\ndc=2\n")).unwrap();
-        assert!(blocker.read_backup().unwrap().unwrap().manage_dc);
+        assert_eq!((backup.scheme, backup.ac, backup.dc), (LID_ACTION, 1, 2));
         fs::write(&path, "invalid").unwrap();
         assert!(blocker.read_backup().is_err());
         fs::remove_file(path).unwrap();

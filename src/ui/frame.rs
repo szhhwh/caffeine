@@ -196,11 +196,7 @@ impl Render for Panel {
             .map(|error| error.message.clone())
             .or_else(|| self.message.clone())
             .or_else(|| {
-                let guard = self
-                    .state
-                    .settings
-                    .protection
-                    .block(self.state.supply, self.state.settings.manual.plan);
+                let guard = self.state.settings.protection.block(self.state.supply);
                 self.state
                     .error
                     .clone()

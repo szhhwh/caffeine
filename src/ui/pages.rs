@@ -31,11 +31,7 @@ impl Panel {
         let active = manual.active;
         let request = Request::toggle(manual);
         let has_tasks = !self.state.tasks.is_empty();
-        let guard = self
-            .state
-            .settings
-            .protection
-            .block(self.state.supply, plan);
+        let guard = self.state.settings.protection.block(self.state.supply);
         let power_detail = if self.state.release_pending {
             Some((tr::pending(), colors.warning))
         } else if self.state.needs_lid_restore() {

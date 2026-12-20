@@ -230,13 +230,13 @@ impl Engine {
         let guard = settings.protection;
         let manual = &mut settings.manual;
         if manual.active
-            && let Some(blocked) = guard.block(supply, manual.plan)
+            && let Some(blocked) = guard.block(supply)
         {
             reason = Some(blocked);
             manual.pause();
         }
         self.tasks.retain(|task| {
-            if let Some(blocked) = guard.block(supply, task.session.plan) {
+            if let Some(blocked) = guard.block(supply) {
                 reason = Some(blocked);
                 self.watches.remove(&task.id);
                 if let Some(id) = task.rule {
@@ -373,7 +373,7 @@ impl Engine {
         let mut result = Ok(());
         for (rule, window) in starts {
             let start = settings.profile(rule.profile).and_then(|profile| {
-                if settings.protection.block(supply, profile.plan).is_none() {
+                if settings.protection.block(supply).is_none() {
                     self.add(String::new(), profile.plan, Some(rule.id))?;
                     self.latched.insert(rule.id, window);
                 }
@@ -608,7 +608,7 @@ mod tests {
     }
 
     #[test]
-    fn protection_only_interrupts_incompatible_sessions() {
+    fn battery_threshold_interrupts_all_sessions() {
         let mut settings = Settings::default();
         settings.manual.resume().unwrap();
         let mut engine = Engine::default();
@@ -628,10 +628,9 @@ mod tests {
             percent: Some(61),
             charging: false,
         };
-        assert!(engine.protect(&mut settings, battery).is_some());
+        assert!(engine.protect(&mut settings, battery).is_none());
         assert!(settings.manual.active);
-        assert_eq!(engine.tasks.len(), 1);
-        assert_eq!(engine.tasks[0].label, "other");
+        assert_eq!(engine.tasks.len(), 2);
         battery.percent = Some(20);
         assert!(engine.protect(&mut settings, battery).is_some());
         assert!(!settings.manual.active);

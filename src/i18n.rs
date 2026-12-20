@@ -204,7 +204,6 @@ catalog! {
     apply => "应用", "Apply";
     lid_owned => "Caffeine 正在临时接管合盖设置", "Caffeine temporarily controls lid behavior";
     lid_pending => "检测到未恢复的合盖设置", "Lid settings still need to be restored";
-    lid_system => "合盖行为由 Windows 管理", "Windows controls lid behavior";
     battery => "电池保护", "Battery protection";
     threshold => "低电量阈值", "Low battery threshold";
     at_most => "剩余电量低于或等于", "Stop at or below";
@@ -212,8 +211,6 @@ catalog! {
     threshold_error => "请输入 0 至 100 的整数", "Enter a whole number from 0 to 100.";
     protection_off => "低电量保护已关闭", "Low battery protection is off";
     plugged_only => "仅接通电源时保持唤醒", "Keep awake only when plugged in";
-    lid_plugged_only => "仅接通电源时允许合盖唤醒", "Allow closed-lid sessions only when plugged in";
-    lid_behavior => "合盖行为", "Lid behavior";
     restore_lid => "恢复系统设置", "Restore lid settings";
     restore_hint => "合盖任务全部结束或退出 Caffeine 后会自动恢复原设置；若上次未恢复成功，可点击下方按钮重试。", "Lid settings return to normal when all closed-lid sessions end or Caffeine exits. If they weren't restored last time, use the button below to try again.";
     charging => "正在充电", "Charging";
@@ -223,7 +220,6 @@ catalog! {
     rule_options => "规则选项", "Rule options";
     unknown => "电源状态未知", "Power source unknown";
     need_ac => "开启了仅接电唤醒，请先接入电源", "Plug in to start a session under your power settings.";
-    lid_need_ac => "合盖唤醒仅限接电时使用", "Plug in to keep the laptop awake with its lid closed.";
     low_battery => "已触发低电量保护，请接入电源后再开启", "Low battery protection is active. Plug in to start again.";
     process_hint => "进程名或 PID", "Process name or PID";
     name_hint => "进程名，例如 blender.exe", "Process name, e.g. blender.exe";

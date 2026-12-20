@@ -1214,7 +1214,6 @@ fn content_controls_share_one_alignment_grid(cx: &mut TestAppContext) {
     change_page(&panel, view, Page::Power);
     for (label, control) in [
         ("manual-lid-label", "manual-lid"),
-        ("lid-ac-label", "lid-ac"),
         ("only-ac-label", "only-ac"),
     ] {
         assert_eq!(bounds(view, label).left(), left, "{label}");

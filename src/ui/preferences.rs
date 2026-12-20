@@ -255,13 +255,9 @@ impl Panel {
         let manual = &self.state.settings.manual;
         let lid = manual.plan.lid;
         let lid_change = Request::SetLid(!lid, manual.generation, manual.active);
-        let lid_status = if taking_over {
-            tr::lid_owned()
-        } else if self.state.lid_pending {
-            tr::lid_pending()
-        } else {
-            tr::lid_system()
-        };
+        let lid_status = taking_over
+            .then_some(tr::lid_owned())
+            .or(self.state.lid_pending.then_some(tr::lid_pending()));
         column()
             .gap_0()
             .child(
@@ -291,34 +287,15 @@ impl Panel {
                         )
                         .when(manual.is_scene(), |section| {
                             section.child(colors.small(tr::temporary_scene()))
-                        }),
-                ),
-            )
-            .child(
-                colors.settings_section(tr::lid_behavior(), false).child(
-                    colors
-                        .switch_with_hint(
-                            "lid-ac",
-                            tr::lid_plugged_only(),
-                            lid_status,
-                            guard.lid_plugged_only,
-                            cx,
-                            move |panel, window, cx| {
-                                panel.change_protection(
-                                    Protection {
-                                        lid_plugged_only: !guard.lid_plugged_only,
-                                        ..guard
-                                    },
-                                    window,
-                                    cx,
-                                )
-                            },
-                        )
+                        })
                         .when(lid || taking_over || self.state.lid_pending, |section| {
                             section.child(motion::reveal(
-                                column().child(colors.small(tr::ventilation())).when(
-                                    taking_over || self.state.lid_pending,
-                                    |body| {
+                                column()
+                                    .when_some(lid_status, |body, status| {
+                                        body.child(colors.small(status))
+                                    })
+                                    .child(colors.small(tr::ventilation()))
+                                    .when(taking_over || self.state.lid_pending, |body| {
                                         body.child(colors.small(tr::restore_hint())).child(
                                             row().child(colors.button(
                                                 "restore",
@@ -328,8 +305,7 @@ impl Panel {
                                                 |panel, _, _| panel.send(Request::RestoreLid),
                                             )),
                                         )
-                                    },
-                                ),
+                                    }),
                                 "lid-recovery",
                                 (0., 4.),
                             ))
